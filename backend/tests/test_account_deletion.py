@@ -454,3 +454,137 @@ class TestPendingRebuild:
         assert gone is None
         assert kept is not None and kept["user_id"] == other_id
         assert all(d.get("user_id") != user_id for d in raw.conversation_events.docs)
+
+
+# ---- account deleted while a request is waiting on the model -------------------
+
+_DECODE_RESULT = {
+    "vibe_label": "Mixed signals",
+    "vibe_headline": "Warm, but slow to reply.",
+    "positive_signs": ["Asks questions back"],
+    "watch_outs": ["Long gaps"],
+    "whats_really_going_on": "Interested, busy.",
+    "next_move": {"wingman": "Keep it light.", "likely_outcome": "A reply by evening."},
+}
+_FEATURE_RESULT = {
+    "verdict": "Mild, but fixable.",
+    "points": [{"text": "One late reply is not a pattern.", "tone": "neutral"}],
+    "actions": ["Ask directly."],
+    "replies": [],
+}
+
+# route name -> (the srv attribute holding the model call, what it returns,
+#                how to call the route, the collection its row lands in)
+_LLM_ROUTES = {
+    "generate-replies": (
+        "generate_replies",
+        {"replies": ["r1", "r2", "r3"], "tone_notes": "playful"},
+        lambda c, h: c.post(
+            "/api/generate-replies",
+            data={"platform": "instagram", "vibe": "Playful", "language": "Hinglish",
+                  "manual_text": "her: kya plan hai?"},
+            headers=h,
+        ),
+        "generations",
+    ),
+    "ask-lovli": (
+        "ask_lovli",
+        "Text her tomorrow.",
+        lambda c, h: c.post("/api/ask-lovli", json={"message": "should I text her?"}, headers=h),
+        "ask_threads",
+    ),
+    "decode": (
+        "decode_situation",
+        _DECODE_RESULT,
+        lambda c, h: c.post("/api/decode", data={"manual_text": "her: maybe later"}, headers=h),
+        "generations",
+    ),
+    "feature": (
+        "generate_feature",
+        _FEATURE_RESULT,
+        lambda c, h: c.post(
+            "/api/feature",
+            data={"feature_id": "red_flag_check", "manual_text": "she replied a day late"},
+            headers=h,
+        ),
+        "generations",
+    ),
+}
+
+
+@pytest.mark.parametrize("route", sorted(_LLM_ROUTES))
+class TestDeletedMidRequest:
+    """A request checks its account once, then waits seconds on the model.
+    Whatever it writes afterwards must not land under a deleted account."""
+
+    @staticmethod
+    def _fake_model(monkeypatch, route, before_return=None):
+        attr, result, _call, _collection = _LLM_ROUTES[route]
+        calls = []
+
+        async def fake(*args, **kwargs):
+            calls.append(1)
+            if before_return is not None:
+                await before_return()
+            return result
+
+        monkeypatch.setattr(srv, attr, fake)
+        return calls
+
+    def test_control_the_route_writes_its_row_for_a_live_account(
+        self, route, client, raw, monkeypatch
+    ):
+        """Proves the fakes below reach the write, so a 401 is not a shortcut."""
+        user_id, headers = _signup(client)
+        calls = self._fake_model(monkeypatch, route)
+        _attr, _result, call, collection = _LLM_ROUTES[route]
+
+        r = call(client, headers)
+        assert r.status_code == 200, r.text
+        assert calls == [1]
+        assert len([d for d in raw[collection].docs if d.get("user_id") == user_id]) == 1
+
+    def test_account_deleted_while_the_model_is_thinking(
+        self, route, client, raw, monkeypatch
+    ):
+        user_id, headers = _signup(client)
+        other_id, other_headers = _signup(client, OTHER_EMAIL, "Rohan")
+
+        async def delete_the_account():
+            assert await srv.delete_account(user_id=user_id) == {"ok": True}
+
+        calls = self._fake_model(monkeypatch, route, before_return=delete_the_account)
+        _attr, _result, call, collection = _LLM_ROUTES[route]
+
+        r = call(client, headers)
+        assert calls == [1], "the request must get as far as the model call"
+        assert r.status_code == 401
+        assert _rows_for(raw, user_id, EMAIL) == {name: 0 for name in ACCOUNT_COLLECTIONS}
+
+        # The guard is per account: the other user's request still writes.
+        self._fake_model(monkeypatch, route)
+        assert call(client, other_headers).status_code == 200
+        assert len([d for d in raw[collection].docs if d.get("user_id") == other_id]) == 1
+
+    def test_account_deleted_while_the_write_itself_is_in_flight(
+        self, route, client, raw, monkeypatch
+    ):
+        """The deletion's wipe runs first and the row lands after it."""
+        user_id, headers = _signup(client)
+        self._fake_model(monkeypatch, route)
+        _attr, _result, call, collection = _LLM_ROUTES[route]
+        method = "insert_one" if collection == "generations" else "update_one"
+        real_write = getattr(raw[collection], method)
+        landed = []
+
+        async def write_after_the_wipe(*args, **kwargs):
+            await srv.delete_account(user_id=user_id)
+            landed.append(1)
+            return await real_write(*args, **kwargs)
+
+        monkeypatch.setattr(raw[collection], method, write_after_the_wipe)
+
+        r = call(client, headers)
+        assert landed == [1], "the row must really have been written after the wipe"
+        assert r.status_code == 401
+        assert _rows_for(raw, user_id, EMAIL) == {name: 0 for name in ACCOUNT_COLLECTIONS}

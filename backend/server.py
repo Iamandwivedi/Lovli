@@ -81,6 +81,7 @@ from engine.memory import (
     MEMORY_SCHEMA_VERSION,
     delete_user_memory,
     forget_user,
+    is_forgotten,
     record_conversation_event,
     rebuild_user_memory,
     set_memory_paused,
@@ -321,6 +322,34 @@ async def _touch_last_login(user_id: str) -> None:
         {"id": user_id},
         {"$set": {"last_login_at": now, "updated_at": now}},
     )
+
+
+def _refuse_deleted_account(user_id: str) -> None:
+    """For the writes that follow a slow LLM call.
+
+    A request checks its account once, up front, and may then wait many seconds
+    on the model. If the account is deleted in that time, nothing the request
+    still has to write may land under the dead user id. No database read: the
+    memory engine already tracks accounts deleted in this process.
+    """
+    if is_forgotten(user_id):
+        raise _account_gone()
+
+
+async def _insert_generation(user_id: str, gdoc: dict) -> None:
+    """Store one generation row, unless its account was deleted meanwhile.
+
+    The first check covers the time the model took. The second covers a
+    deletion that began while this insert was in flight: its wipe of
+    `generations` may have run before the row landed, so the row is taken
+    back out. A deletion that begins after the second check wipes the row
+    itself, because by then the insert has been acknowledged.
+    """
+    _refuse_deleted_account(user_id)
+    await db.generations.insert_one(gdoc)
+    if is_forgotten(user_id):
+        await db.generations.delete_many({"id": gdoc["id"], "user_id": user_id})
+        raise _account_gone()
 
 
 # ---- Health -----------------------------------------------------------------
@@ -1216,7 +1245,7 @@ async def generate_replies_endpoint(
     )
     gdoc = gen.model_dump()
     gdoc["created_at"] = gdoc["created_at"].isoformat()
-    await db.generations.insert_one(gdoc)
+    await _insert_generation(user_id, gdoc)
 
     # PR-M1: outcome-side event — labels + tiny per-variant features only.
     await record_conversation_event(
@@ -1373,6 +1402,7 @@ async def ask_lovli_endpoint(
             detail="Lovli couldn't reply right now. Try again.",
         )
 
+    _refuse_deleted_account(user_id)
     await record_conversation_event(
         db,
         user_id=user_id,
@@ -1415,6 +1445,11 @@ async def ask_lovli_endpoint(
         )
     except Exception:
         logger.exception("ask thread sync failed for user %s", user_id)
+    # Same reasoning as _insert_generation: if the account was deleted while
+    # the upsert above was in flight, the thread must not outlive it.
+    if is_forgotten(user_id):
+        await db.ask_threads.delete_many({"user_id": user_id})
+        raise _account_gone()
 
     return AskLovliResponse(
         reply=reply,
@@ -1565,7 +1600,7 @@ async def decode_endpoint(
     )
     gdoc = gen.model_dump()
     gdoc["created_at"] = gdoc["created_at"].isoformat()
-    await db.generations.insert_one(gdoc)
+    await _insert_generation(user_id, gdoc)
 
     await record_conversation_event(
         db,
@@ -1753,7 +1788,7 @@ async def feature_endpoint(
     )
     gdoc = gen.model_dump()
     gdoc["created_at"] = gdoc["created_at"].isoformat()
-    await db.generations.insert_one(gdoc)
+    await _insert_generation(user_id, gdoc)
 
     await record_conversation_event(
         db,

@@ -88,9 +88,11 @@ async def record_conversation_event(
         if type not in ALL_EVENT_TYPES:
             logger.warning("dropping unknown event type %r for user %s", type, user_id)
             return None
-        if user_id in _FORGOTTEN_USERS:
-            return None
         if type != "memory_reset" and await is_memory_paused(db, user_id):
+            return None
+        # Checked last, with no await between here and the insert, so an
+        # account deleted during the read above cannot get an event written.
+        if user_id in _FORGOTTEN_USERS:
             return None
 
         now = _now_iso()
@@ -218,6 +220,11 @@ async def delete_user_memory(db, user_id: str) -> dict:
         db, user_id=user_id, type="memory_reset", payload={}, source="user"
     )
     return deleted
+
+
+def is_forgotten(user_id: str) -> bool:
+    """True once forget_user() has run for this id in this process."""
+    return user_id in _FORGOTTEN_USERS
 
 
 async def forget_user(user_id: str) -> None:

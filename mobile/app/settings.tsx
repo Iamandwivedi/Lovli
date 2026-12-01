@@ -55,6 +55,7 @@ export default function SettingsScreen() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [memoriesDeleteError, setMemoriesDeleteError] = useState<string | null>(null);
   // Account deletion has its own sheet state: typing DELETE for one must never
   // arm the other.
   const [accountConfirmOpen, setAccountConfirmOpen] = useState(false);
@@ -131,6 +132,7 @@ export default function SettingsScreen() {
   const deleteMemories = async () => {
     if (confirmText.trim().toUpperCase() !== "DELETE") return;
     setDeleting(true);
+    setMemoriesDeleteError(null);
     try {
       const cards = await listMemoryCards();
       for (const c of cards) await deleteMemoryCard(c.id);
@@ -147,10 +149,20 @@ export default function SettingsScreen() {
       setConfirmText("");
       toast.success("Gone. Every memory, wiped clean.");
     } catch (err) {
-      toast.error(extractErrorMessage(err, "Could not delete everything."));
+      // Inside the sheet, like account deletion: a toast renders in the
+      // window below the Modal, where the sheet hides it.
+      setMemoriesDeleteError(extractErrorMessage(err, "Could not delete everything."));
     } finally {
       setDeleting(false);
     }
+  };
+
+  // Leaving a session, by logout or by account deletion. Settings sits on top
+  // of the tabs, so a bare replace would leave them in the stack, one back
+  // swipe away from a signed out shell of the old account.
+  const leaveTo = (href: "/login" | "/welcome") => {
+    if (router.canDismiss()) router.dismissAll();
+    router.replace(href);
   };
 
   const closeAccountConfirm = () => {
@@ -176,10 +188,7 @@ export default function SettingsScreen() {
     }
     closeAccountConfirm();
     setDeletingAccount(false);
-    // Settings sits on top of the tabs. A bare replace would leave them in the
-    // stack, one back swipe away from a signed out shell of the old account.
-    if (router.canDismiss()) router.dismissAll();
-    router.replace("/welcome");
+    leaveTo("/welcome");
     toast.success("Your account is deleted.");
   };
 
@@ -293,7 +302,7 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
         <Pressable
           style={styles.footerRow}
-          onPress={async () => { await logout(); router.replace("/login"); }}
+          onPress={async () => { await logout(); leaveTo("/login"); }}
           testID="settings-logout-button"
         >
           <Text style={styles.logoutText}>Log out</Text>
@@ -320,13 +329,14 @@ export default function SettingsScreen() {
       {/* Delete memories confirm */}
       <ConfirmDeleteSheet
         visible={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => { setConfirmOpen(false); setMemoriesDeleteError(null); }}
         title="Delete every memory?"
         body="Every person, timeline, saved result, and our chat thread: gone for good. Type DELETE to confirm."
         value={confirmText}
         onChangeText={setConfirmText}
         onConfirm={deleteMemories}
         busy={deleting}
+        error={memoriesDeleteError}
         cta="Delete everything"
         sheetTestID="delete-confirm-sheet"
         inputTestID="delete-confirm-input"
@@ -510,5 +520,7 @@ const styles = StyleSheet.create({
   deleteCta: {
     backgroundColor: colors.redFlag, borderRadius: radii.pill, alignItems: "center", paddingVertical: 15, marginTop: 4,
   },
-  deleteCtaText: { ...typography.body.bodyBold, fontSize: 15, color: "#FFFFFF" },
+  // Dark ink on the pale rose fill: about 9.6:1. White on it was about 2.1:1,
+  // well under the 4.5:1 AA needs.
+  deleteCtaText: { ...typography.body.bodyBold, fontSize: 15, color: colors.ctaText },
 });
