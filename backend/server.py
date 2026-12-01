@@ -80,11 +80,12 @@ from engine.memory import (
     CLIENT_EVENT_TYPES,
     MEMORY_SCHEMA_VERSION,
     delete_user_memory,
+    forget_user,
     record_conversation_event,
     rebuild_user_memory,
     set_memory_paused,
 )
-from engine.memory_context import get_memory_context
+from engine.memory_context import get_memory_context, invalidate_memory_context
 from engine.reply_orchestrator import (
     build_generation_plan,
     build_memory_used,
@@ -213,11 +214,31 @@ def _public_user(u: dict) -> PublicUser:
     return PublicUser(**_serialize(u))
 
 
+def _account_gone() -> HTTPException:
+    """A token that names an account which no longer exists.
+
+    `get_current_user_id` only verifies the signature, so a JWT stays valid for
+    up to JWT_EXPIRE_MINUTES after its account is deleted. Answering 401 (not
+    404) sends the client down its normal signed out path.
+    """
+    return HTTPException(status_code=401, detail="Account not found")
+
+
 async def _get_user(user_id: str) -> dict:
     user = await db.users.find_one({"id": user_id}, {"_id": 0})
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise _account_gone()
     return user
+
+
+async def _require_account(user_id: str) -> None:
+    """Guard for write routes that never load the user document themselves.
+
+    Without it a token for a deleted account could insert fresh rows under a
+    user id that no longer exists. One lookup on the unique users.id index.
+    """
+    if not await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1}):
+        raise _account_gone()
 
 
 def _daily_limit(plan: str) -> int:
@@ -770,6 +791,40 @@ async def google_token_exchange(req: GoogleTokenRequest):
 async def me(user_id: str = Depends(get_current_user_id)):
     user = await _get_user(user_id)
     return _public_user(user)
+
+
+@api.delete("/auth/account")
+async def delete_account(user_id: str = Depends(get_current_user_id)):
+    """Hard delete the calling account and everything it owns.
+
+    App Review guideline 5.1.1(v): an app that creates accounts must delete
+    them from inside the app, and deactivation does not count. Nothing is kept
+    and nothing is soft deleted. The users document goes LAST, so a failure part
+    way through leaves an account the same token can call this route on again.
+    """
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1, "email": 1})
+    if not user:
+        raise _account_gone()
+    email = (user.get("email") or "").lower()
+
+    # Stop the memory pipeline first so a pending debounced rebuild cannot
+    # upsert derived documents after they are deleted below. This is not
+    # delete_user_memory(): that leaves a fresh memory_reset event behind.
+    await forget_user(user_id)
+    for name in USER_OWNED_COLLECTIONS:
+        await db[name].delete_many({"user_id": user_id})
+    invalidate_memory_context(user_id)
+
+    # Not user-scoped collections: rows can be keyed by either field.
+    owned: list[dict] = [{"user_id": user_id}]
+    if email:
+        owned.append({"email": email})
+    await db.password_resets.delete_many({"$or": owned})
+    await db.waitlist.delete_many({"$or": owned})
+
+    await db.users.delete_one({"id": user_id})
+    logger.info("account deleted for user %s", user_id)
+    return {"ok": True}
 
 
 @api.patch("/auth/onboarding", response_model=PublicUser)
@@ -1845,6 +1900,7 @@ async def create_event(
         raise HTTPException(
             status_code=400, detail=f"Invalid event type. Allowed: {CLIENT_EVENT_TYPES}"
         )
+    await _require_account(user_id)
     event = await record_conversation_event(
         db,
         user_id=user_id,
@@ -1985,6 +2041,7 @@ def _atom_label(atom: dict) -> str:
 @api.delete("/memory")
 async def delete_memory(user_id: str = Depends(get_current_user_id)):
     """Guide §13.4: wipe events + derived memory for the calling user only."""
+    await _require_account(user_id)  # the wipe leaves a memory_reset event
     deleted = await delete_user_memory(db, user_id)
     return {"ok": True, "deleted": deleted}
 
@@ -2115,7 +2172,10 @@ async def _get_or_create_preferences(user_id: str) -> dict:
     user = await db.users.find_one(
         {"id": user_id},
         {"_id": 0, "language_preference": 1, "preferred_platform": 1},
-    ) or {}
+    )
+    if user is None:
+        # Never heal a row into existence for an account that was deleted.
+        raise _account_gone()
     prefs = UserPreferences(
         user_id=user_id,
         language_preference=user.get("language_preference") or "Hinglish",
@@ -2176,6 +2236,7 @@ async def put_ask_thread(
     req: AskThreadSync,
     user_id: str = Depends(get_current_user_id),
 ):
+    await _require_account(user_id)
     now = datetime.now(timezone.utc).isoformat()
     turns = [t.model_dump() for t in req.turns]
     await db.ask_threads.update_one(
@@ -2293,6 +2354,7 @@ async def create_memory_card(
     req: MemoryCardCreate,
     user_id: str = Depends(get_current_user_id),
 ):
+    await _require_account(user_id)
     card = MemoryCard(user_id=user_id, **req.model_dump())
     doc = card.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
@@ -2350,6 +2412,10 @@ async def add_waitlist(
             user_id = payload.get("sub")
         except Exception:
             user_id = None
+    # Open endpoint, so a dead token is not an error here. It just must not
+    # tie the row to an account that no longer exists.
+    if user_id and not await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1}):
+        user_id = None
 
     entry = WaitlistEntry(
         email=req.email.lower(),

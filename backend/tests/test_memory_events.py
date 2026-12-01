@@ -85,6 +85,9 @@ async def _fake_maybe_reset_daily(user, _local):
 @pytest.fixture()
 def stub_db(monkeypatch):
     db = _StubDb()
+    # Write routes refuse a token whose account no longer exists, so the
+    # signed in test user needs a real row.
+    db.users.docs.append(dict(FAKE_USER))
     monkeypatch.setattr(srv, "db", db)
     monkeypatch.setattr(srv, "_get_user", _fake_get_user)
     monkeypatch.setattr(srv, "_maybe_reset_daily", _fake_maybe_reset_daily)
@@ -256,7 +259,7 @@ class TestFeedbackDualWrite:
 
 class TestPausedMemory:
     def test_paused_user_events_skipped(self, client, stub_db):
-        stub_db.users.docs.append({"id": FAKE_USER_ID, "memory_paused": True})
+        stub_db.users.docs[0]["memory_paused"] = True
         r = client.post(
             "/api/events",
             json={"type": "reply_copied", "payload": {}},

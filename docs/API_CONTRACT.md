@@ -15,6 +15,9 @@ All routes are prefixed `/api`. JWT auth via `Authorization: Bearer <token>` hea
 | POST | `/api/auth/google/token` | `{id_token}` | `{token, user}` | none | Native mobile sign-in. Verifies a Google id_token (audience must be `GOOGLE_CLIENT_ID` or `GOOGLE_IOS_CLIENT_ID`, issuer accounts.google.com, email verified), then runs the same upsert as `/google/code`. 503 when `GOOGLE_CLIENT_ID` is unset, 401 on any verification failure. |
 | GET | `/api/auth/me` | — | user object | required | |
 | PATCH | `/api/auth/onboarding` | partial preferences | user | required | |
+| DELETE | `/api/auth/account` | — | `{ok: true}` | required | Hard delete, not deactivation (App Review 5.1.1(v)). Removes every row the caller owns: people (`memory_cards`), saved results (`generations`), the Ask Lovli thread, preferences, all memory events and derived memory, password reset codes, waitlist rows matching the user id or the email, and finally the user itself. No `memory_reset` event is left behind. The user document is deleted last, so a failure part way through (500) can be retried with the same token. Calling it again after success is a 401. The same email can sign up again afterwards, by password or by Google, as a brand new empty account. |
+
+**Tokens of deleted accounts.** A JWT is only signature checked, so it stays cryptographically valid until it expires (7 days by default) even after its account is deleted. Every route that loads the user, and every route that could create a row (`POST /events`, `DELETE /memory`, `GET`/`PATCH /preferences`, `PUT /ask-thread`, `POST /memory-cards`), answers such a token with `401 {"detail": "Account not found"}`, so clients sign out through their normal 401 path. This was a 404 `User not found` before account deletion existed. `POST /waitlist` stays open and simply does not attach the dead user id.
 
 ## Generation
 
