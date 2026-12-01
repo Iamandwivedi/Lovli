@@ -171,6 +171,12 @@ export const authMe = async () => {
   return data;
 };
 
+// Hard deletes the signed in account and everything it owns on the server.
+// There is no undo and no grace period.
+export const deleteAccount = async () => {
+  await api.delete("/auth/account");
+};
+
 export const authGoogleConfig = async () => {
   const { data } = await api.get<{
     enabled: boolean;

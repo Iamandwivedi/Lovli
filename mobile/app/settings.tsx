@@ -2,7 +2,9 @@
 // Face ID + notification toggles are PREFERENCE-ONLY for now (stored locally,
 // wired to native auth / push in a later build).
 import React, { useEffect, useState } from "react";
-import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -45,7 +47,7 @@ const DEFAULT_PREFS: Prefs = {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user, updateUser, logout } = useAuth();
+  const { user, updateUser, logout, deleteAccount } = useAuth();
   const toast = useToast();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [picker, setPicker] = useState<null | "language" | "vibe" | "dating">(null);
@@ -53,6 +55,12 @@ export default function SettingsScreen() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
+  // Account deletion has its own sheet state: typing DELETE for one must never
+  // arm the other.
+  const [accountConfirmOpen, setAccountConfirmOpen] = useState(false);
+  const [accountConfirmText, setAccountConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountDeleteError, setAccountDeleteError] = useState<string | null>(null);
 
   const language = (user?.language_preference as Language) || "Hinglish";
   const isPro = user?.plan === "pro";
@@ -143,6 +151,36 @@ export default function SettingsScreen() {
     } finally {
       setDeleting(false);
     }
+  };
+
+  const closeAccountConfirm = () => {
+    setAccountConfirmOpen(false);
+    setAccountConfirmText("");
+    setAccountDeleteError(null);
+  };
+
+  const deleteMyAccount = async () => {
+    if (accountConfirmText.trim().toUpperCase() !== "DELETE" || deletingAccount) return;
+    setDeletingAccount(true);
+    setAccountDeleteError(null);
+    try {
+      await deleteAccount();
+    } catch {
+      // The account is untouched and the user is still signed in. The sheet
+      // stays open with DELETE still typed, so trying again is one tap. The
+      // message goes inside the sheet: a toast renders in the window below
+      // the Modal, where the sheet hides it.
+      setAccountDeleteError("Could not delete your account. Try again.");
+      setDeletingAccount(false);
+      return;
+    }
+    closeAccountConfirm();
+    setDeletingAccount(false);
+    // Settings sits on top of the tabs. A bare replace would leave them in the
+    // stack, one back swipe away from a signed out shell of the old account.
+    if (router.canDismiss()) router.dismissAll();
+    router.replace("/welcome");
+    toast.success("Your account is deleted.");
   };
 
   const pickerOptions = picker === "language" ? LANGUAGES : picker === "vibe" ? VIBES : DATING;
@@ -239,7 +277,9 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
         <ValueRow label="How Lovli handles your chats" value="" onPress={() => setPrivacyOpen(true)} testID="settings-row-privacy" />
         <View style={styles.divider} />
-        <ValueRow label="Delete my memories" value="" onPress={() => setConfirmOpen(true)} testID="settings-row-delete" />
+        <ValueRow label="Delete my memories" value="" destructive onPress={() => setConfirmOpen(true)} testID="settings-row-delete" />
+        <View style={styles.divider} />
+        <ValueRow label="Delete my account" value="" destructive onPress={() => setAccountConfirmOpen(true)} testID="settings-row-delete-account" />
       </View>
       <Text style={styles.sectionHint}>
         Hiding chats blurs Lovli in the app switcher so a glance at your recents shows nothing.
@@ -277,43 +317,123 @@ export default function SettingsScreen() {
 
       <PrivacySheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
 
-      {/* Delete confirm */}
-      <Modal visible={confirmOpen} transparent animationType="slide" onRequestClose={() => setConfirmOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setConfirmOpen(false)} />
-        <View style={styles.sheet} testID="delete-confirm-sheet">
-          <Text style={styles.sheetTitle}>Delete every memory?</Text>
-          <Text style={styles.sheetSub}>
-            {"Every person, timeline, saved result, and our chat thread: gone for good. Type DELETE to confirm."}
-          </Text>
-          <TextInput
-            value={confirmText} onChangeText={setConfirmText} placeholder="DELETE"
-            placeholderTextColor={colors.textFaint} autoCapitalize="characters"
-            style={styles.confirmInput} testID="delete-confirm-input"
-          />
-          <Pressable
-            onPress={deleteMemories}
-            disabled={confirmText.trim().toUpperCase() !== "DELETE" || deleting}
-            accessibilityState={{ disabled: confirmText.trim().toUpperCase() !== "DELETE" || deleting }}
-            style={[styles.deleteCta, (confirmText.trim().toUpperCase() !== "DELETE" || deleting) && { opacity: 0.45 }]}
-            testID="delete-confirm-button"
-          >
-            <Text style={styles.deleteCtaText}>{deleting ? "Deleting…" : "Delete everything"}</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      {/* Delete memories confirm */}
+      <ConfirmDeleteSheet
+        visible={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Delete every memory?"
+        body="Every person, timeline, saved result, and our chat thread: gone for good. Type DELETE to confirm."
+        value={confirmText}
+        onChangeText={setConfirmText}
+        onConfirm={deleteMemories}
+        busy={deleting}
+        cta="Delete everything"
+        sheetTestID="delete-confirm-sheet"
+        inputTestID="delete-confirm-input"
+        buttonTestID="delete-confirm-button"
+      />
+
+      {/* Delete account confirm */}
+      <ConfirmDeleteSheet
+        visible={accountConfirmOpen}
+        onClose={closeAccountConfirm}
+        title="Delete your account?"
+        body="Your account, every person, saved result and chat thread are removed for good. This cannot be undone. Type DELETE to confirm."
+        value={accountConfirmText}
+        onChangeText={setAccountConfirmText}
+        onConfirm={deleteMyAccount}
+        busy={deletingAccount}
+        error={accountDeleteError}
+        cta="Delete account"
+        sheetTestID="delete-account-sheet"
+        inputTestID="delete-account-input"
+        buttonTestID="delete-account-button"
+      />
     </Screen>
   );
 }
 
-const ValueRow: React.FC<{ label: string; value: string; onPress: () => void; testID?: string }> = ({ label, value, onPress, testID }) => (
+const ValueRow: React.FC<{
+  label: string; value: string; onPress: () => void; testID?: string;
+  /** Rows that destroy data read in the warning colour. */
+  destructive?: boolean;
+}> = ({ label, value, onPress, testID, destructive }) => (
   <Pressable style={styles.valueRow} onPress={onPress} testID={testID}>
-    <Text style={[styles.rowLabel, label === "Delete my memories" && { color: colors.pink }]}>{label}</Text>
+    <Text style={[styles.rowLabel, destructive && styles.rowLabelDestructive]}>{label}</Text>
     <View style={styles.valueRight}>
       {value ? <Text style={styles.value}>{value}</Text> : null}
       <Text style={styles.chevron}>›</Text>
     </View>
   </Pressable>
 );
+
+// Bottom sheet for the two destructive actions. Nothing is armed until the
+// user types DELETE, and the sheet cannot be dismissed while the request runs.
+const ConfirmDeleteSheet: React.FC<{
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  body: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  onConfirm: () => void;
+  busy: boolean;
+  /** Shown inside the sheet, above the button, when the last attempt failed. */
+  error?: string | null;
+  cta: string;
+  sheetTestID: string;
+  inputTestID: string;
+  buttonTestID: string;
+}> = ({
+  visible, onClose, title, body, value, onChangeText, onConfirm, busy, error, cta,
+  sheetTestID, inputTestID, buttonTestID,
+}) => {
+  const blocked = value.trim().toUpperCase() !== "DELETE" || busy;
+  const close = () => { if (!busy) onClose(); };
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+      {/* A Modal is its own window, so the Screen's keyboard handling does not
+          reach it. Without this the keyboard covers the whole sheet and the
+          user types DELETE blind. */}
+      <KeyboardAvoidingView
+        style={styles.sheetHost}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <Pressable style={styles.scrim} onPress={close} />
+        <View style={styles.sheet} testID={sheetTestID}>
+          <Text style={styles.sheetTitle}>{title}</Text>
+          <Text style={styles.sheetSub}>{body}</Text>
+          <TextInput
+            value={value} onChangeText={onChangeText} placeholder="DELETE"
+            placeholderTextColor={colors.textFaint} autoCapitalize="characters"
+            autoCorrect={false} editable={!busy}
+            style={styles.confirmInput} testID={inputTestID}
+          />
+          {error ? (
+            <Text
+              style={styles.sheetError}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              testID={`${sheetTestID}-error`}
+            >
+              {error}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={onConfirm}
+            disabled={blocked}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: blocked, busy }}
+            style={[styles.deleteCta, blocked && { opacity: 0.45 }]}
+            testID={buttonTestID}
+          >
+            <Text style={styles.deleteCtaText}>{busy ? "Deleting…" : cta}</Text>
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+};
 
 // V3 toggle: glass pill, lavender on, faint off.
 const ToggleRow: React.FC<{ label: string; value: boolean; onToggle: () => void; testID?: string }> = ({ label, value, onToggle, testID }) => (
@@ -345,6 +465,7 @@ const styles = StyleSheet.create({
   proBadgeText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, color: colors.amber },
   valueRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 13 },
   rowLabel: { ...typography.body.bodySemibold, fontSize: 14, color: colors.textSoft },
+  rowLabelDestructive: { color: colors.pink },
   valueRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   value: { ...typography.body.bodySemibold, fontSize: 13, color: colors.lavenderText },
   chevron: { color: colors.textDim, fontSize: 19 },
@@ -364,6 +485,8 @@ const styles = StyleSheet.create({
   restoreText: { ...typography.body.bodySemibold, fontSize: 14, color: colors.lavenderText },
   logoutText: { ...typography.body.bodySemibold, fontSize: 14, color: colors.pink },
   scrim: { flex: 1, backgroundColor: colors.scrim },
+  sheetHost: { flex: 1 },
+  sheetError: { ...typography.body.bodySemibold, fontSize: 13.5, lineHeight: 19, color: colors.danger },
   sheet: {
     backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
     borderWidth: 1, borderColor: colors.hairline, padding: 22, paddingBottom: 34, gap: 10,
