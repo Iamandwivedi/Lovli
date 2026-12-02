@@ -215,7 +215,7 @@ export default function SettingsScreen() {
       <Text style={styles.sectionLabel}>ACCOUNT</Text>
       <Pressable
         style={styles.card}
-        onPress={() => !isPro && router.push("/paywall")}
+        onPress={() => !isPro && router.push({ pathname: "/paywall", params: { source: "settings" } })}
         testID="settings-account-row"
       >
         <View style={styles.row}>

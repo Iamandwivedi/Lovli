@@ -62,7 +62,8 @@ import {
   platformValueToLabel,
   postFeedback,
 } from "@/src/api/endpoints";
-import { extractErrorMessage } from "@/src/api/client";
+import { extractErrorMessage, isDailyLimitError } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import { colors, radii, space, typography } from "@/src/theme";
 
 type Phase = "home" | "intent" | "generating" | "results";
@@ -267,7 +268,8 @@ export default function ReplyScreen() {
     if (!image && !manual.trim()) return;
     if (usage.plan !== "pro" && remaining <= 0) {
       haptic.warning();
-      router.push("/paywall");
+      track("limit_reached");
+      router.push({ pathname: "/paywall", params: { source: "limit" } });
       return;
     }
     setLanguage(defaultLanguage);
@@ -330,6 +332,12 @@ export default function ReplyScreen() {
         minWait,
       ]);
       setResult(data);
+      track("reply_generated", {
+        input: image ? "screenshot" : "text",
+        language,
+        vibe,
+        has_person: !!memoryId,
+      });
       setUsage({
         daily_generation_count: data.daily_generation_count,
         daily_limit: data.daily_limit,
@@ -345,6 +353,11 @@ export default function ReplyScreen() {
       }
       setPhase("results");
     } catch (err) {
+      const limited = isDailyLimitError(err);
+      track("reply_generation_failed", {
+        reason: limited ? "limit" : isNetworkFailure(err) ? "network" : "other",
+      });
+      if (limited) track("limit_reached");
       // No response at all means the request never reached Lovli. The toast
       // utility has no action slot, so this is copy only (no Retry button).
       toast.error(
@@ -360,6 +373,7 @@ export default function ReplyScreen() {
     try {
       await Clipboard.setStringAsync(text);
       setLastCopied(text);
+      track("reply_copied", { index });
       if (result?.generation_id) {
         trackEvent(
           "reply_copied",

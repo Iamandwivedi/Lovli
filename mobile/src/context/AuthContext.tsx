@@ -25,6 +25,7 @@ import {
 import { cancelAllNotifications, resyncNotificationsFromStorage } from "@/src/utils/notifications";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
+import { identify, resetAnalytics, track } from "@/src/lib/analytics";
 
 type Status = "checking" | "authed" | "unauthed";
 
@@ -67,6 +68,23 @@ const LOCAL_SESSION_KEYS = [
   GOAL_KEY,
   LAST_INTENT_KEY,
 ];
+
+// How a session came to exist, for the signup and login analytics events.
+// Passed in by each caller so nothing has to guess after the fact.
+type SessionSource =
+  | { kind: "signup"; method: "password" | "google" }
+  | { kind: "login"; method: "password" | "google" | "reset" };
+
+// Google sign in creates the account on first use and the response has the
+// same shape either way. Both timestamps come from the server, so comparing
+// them is immune to a wrong clock on the phone: a brand new account was
+// created and first logged in within the same request.
+const isBrandNewAccount = (u: User): boolean => {
+  const created = Date.parse(u.created_at || "");
+  const lastLogin = Date.parse(u.last_login_at || "");
+  if (Number.isNaN(created) || Number.isNaN(lastLogin)) return false;
+  return Math.abs(lastLogin - created) < 10_000;
+};
 
 // The server answers a deletion request for an account that is already gone
 // with this exact 401. It happens when the first request went through but its
@@ -119,6 +137,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setAuthToken(access_token);
       setUser(u);
       setStatus("authed");
+      identify(u.id, u.plan);
       return u;
     } catch {
       // Backend gate is off or unreachable — fall back to the normal login screen.
@@ -141,6 +160,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const me = await authMe();
       setUser(me);
       setStatus("authed");
+      // A restored session: identify again, but it is not a login. The plan is
+      // left out on purpose. Passing it would send one extra event on every
+      // app launch, and it is already sent at each real sign in.
+      identify(me.id);
       hydrateFromAccount();
       return me;
     } catch {
@@ -157,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      resetAnalytics();
       setUser(null);
       setStatus("unauthed");
     });
@@ -168,10 +192,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * account's cloud state so a new device or new account looks right at once.
    */
   const establishSession = useCallback(
-    async ({ access_token, user: u }: { access_token: string; user: User }) => {
+    async (
+      { access_token, user: u }: { access_token: string; user: User },
+      source: SessionSource,
+    ) => {
       await setAuthToken(access_token);
       setUser(u);
       setStatus("authed");
+      identify(u.id, u.plan);
+      if (source.kind === "signup") track("signup_completed", { method: source.method });
+      else track("login_completed", { method: source.method });
       await hydrateFromAccount();
       return u;
     },
@@ -180,24 +210,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback(
     async (email: string, password: string) =>
-      establishSession(await authLogin(email, password)),
+      establishSession(await authLogin(email, password), { kind: "login", method: "password" }),
     [establishSession],
   );
 
   const signup = useCallback(
     async (name: string, email: string, password: string) =>
-      establishSession(await authSignup(name, email, password)),
+      establishSession(await authSignup(name, email, password), {
+        kind: "signup",
+        method: "password",
+      }),
     [establishSession],
   );
 
   const loginWithGoogle = useCallback(
-    async (idToken: string) => establishSession(await authGoogleToken(idToken)),
+    async (idToken: string) => {
+      const session = await authGoogleToken(idToken);
+      return establishSession(session, {
+        kind: isBrandNewAccount(session.user) ? "signup" : "login",
+        method: "google",
+      });
+    },
     [establishSession],
   );
 
   const completePasswordReset = useCallback(
     async (email: string, code: string, newPassword: string) =>
-      establishSession(await resetPassword(email, code, newPassword)),
+      establishSession(await resetPassword(email, code, newPassword), {
+        kind: "login",
+        method: "reset",
+      }),
     [establishSession],
   );
 
@@ -216,6 +258,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       for (const key of LOCAL_SESSION_KEYS) await storage.removeItem(key);
       await cancelAllNotifications();
     } finally {
+      // Later events on this device must not be tied to the old account.
+      resetAnalytics();
       setBootstrap(null);
       setUser(null);
       setStatus("unauthed");
@@ -232,6 +276,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Any other failure leaves the account, the session and the device untouched.
       if (!isAccountAlreadyGone(err)) throw err;
     }
+    // Sent while the id is still attached. clearLocalSession resets it next.
+    track("account_deleted");
     await clearLocalSession({ revokeGoogle: true });
   }, [clearLocalSession]);
 

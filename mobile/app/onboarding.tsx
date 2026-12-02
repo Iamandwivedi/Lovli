@@ -10,6 +10,7 @@ import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import {
   Language,
   PlatformLabel,
@@ -52,6 +53,7 @@ export default function OnboardingScreen() {
           };
       const updated = await patchOnboarding(body);
       updateUser(updated);
+      track("onboarding_completed");
       if (!skip && textStyle) {
         trackEvent("onboarding_pref", { question: "texting_style", answer: textStyle });
       }

@@ -22,7 +22,8 @@ import {
   listMemoryCards,
   patchMemoryCard,
 } from "@/src/api/endpoints";
-import { extractErrorMessage } from "@/src/api/client";
+import { extractErrorMessage, isDailyLimitError } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import { storage } from "@/src/utils/storage";
 import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
 import { colors, space, typography } from "@/src/theme";
@@ -121,7 +122,9 @@ export default function DecodeScreen() {
       ]);
       setResult(data);
       setPhase("result");
+      track("decode_run");
     } catch (err) {
+      if (isDailyLimitError(err)) track("limit_reached");
       toast.error(extractErrorMessage(err, "Something went wrong. Try again."));
       setPhase("input");
     }

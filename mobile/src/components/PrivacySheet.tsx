@@ -1,4 +1,4 @@
-// Privacy summary sheet (research §11): six cards, one line each. Opened from
+// Privacy summary sheet (research §11): seven cards, one line each. Opened from
 // the "Private · How it works" line on Reply home and from Settings — never
 // forced before an upload. Every line here must stay true to the backend — if the retention
 // rule changes, change this copy in the same PR.
@@ -43,6 +43,13 @@ export const PRIVACY_CARDS: { icon: IoniconName; title: string; line: string }[]
     icon: "trash-outline",
     title: "Delete everything",
     line: "Settings → Delete my memories removes every person, result and learned preference.",
+  },
+  {
+    // Must stay true to src/lib/analytics.ts. If an event ever carries more
+    // than an enum, a boolean or a small count, this line is no longer honest.
+    icon: "stats-chart-outline",
+    title: "Usage counts",
+    line: "Lovli counts basic usage, like how often replies are generated, to improve the app. Your chats and screenshots are never part of that.",
   },
 ];
 

@@ -59,6 +59,10 @@ api.interceptors.response.use(
   },
 );
 
+/** The server's answer when a free account has used up today's generations. */
+export const isDailyLimitError = (err: unknown): boolean =>
+  (err as AxiosError)?.response?.status === 429;
+
 export const extractErrorMessage = (err: unknown, fallback: string): string => {
   const e = err as AxiosError<{ detail?: unknown }>;
   const detail = e?.response?.data?.detail;

@@ -20,6 +20,9 @@ export type User = {
   plan?: Plan;
   auth_provider?: string;
   onboarding_complete?: boolean;
+  /** ISO timestamps set by the server. */
+  created_at?: string;
+  last_login_at?: string | null;
 };
 
 export type AuthResponse = { access_token: string; user: User };

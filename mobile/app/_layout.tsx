@@ -3,7 +3,7 @@
 // display, Outfit for body), loaded from their expo-google-fonts packages.
 import React, { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -22,13 +22,28 @@ import {
 import { AuthProvider } from "@/src/context/AuthContext";
 import { ToastProvider } from "@/src/context/ToastContext";
 import { AppLockGate } from "@/src/components/AppLockGate";
+import { initAnalytics, trackScreen } from "@/src/lib/analytics";
 import { colors } from "@/src/theme/colors";
 
 // Keep splash visible until fonts are ready so we never flash unstyled text.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// Screen views for analytics. Segments are the route TEMPLATE, for example
+// ["memory", "[id]"], so a person's id never becomes part of a screen name.
+function ScreenTracker() {
+  const name = useSegments().join("/") || "index";
+  useEffect(() => {
+    trackScreen(name);
+  }, [name]);
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsReady, setFontsReady] = useState(false);
+
+  useEffect(() => {
+    initAnalytics();
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -66,6 +81,7 @@ export default function RootLayout() {
           <ToastProvider>
             <AppLockGate>
               <StatusBar style="light" />
+              <ScreenTracker />
               <Stack
                 screenOptions={{
                   headerShown: false,
