@@ -15,8 +15,8 @@
         "EXPO_PUBLIC_DEV_AUTO_LOGIN": "false",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "135204619232-9nq4vgt21od36mkvrs3emst9ng491u4m.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "135204619232-b4k0u587d4nosf7tvn60j34gj41e68te.apps.googleusercontent.com",
-        "EXPO_PUBLIC_POSTHOG_KEY": "",
-        "EXPO_PUBLIC_POSTHOG_HOST": ""
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_vbim92gkDfFHKnnfXSwem2zjJkEJwkejknPZXANffW37",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
       }
     },
     "simulator": {
@@ -30,8 +30,8 @@
         "EXPO_PUBLIC_DEV_AUTO_LOGIN": "false",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "135204619232-9nq4vgt21od36mkvrs3emst9ng491u4m.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "135204619232-b4k0u587d4nosf7tvn60j34gj41e68te.apps.googleusercontent.com",
-        "EXPO_PUBLIC_POSTHOG_KEY": "",
-        "EXPO_PUBLIC_POSTHOG_HOST": ""
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_vbim92gkDfFHKnnfXSwem2zjJkEJwkejknPZXANffW37",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
       }
     },
     "preview": {
@@ -41,8 +41,8 @@
         "EXPO_PUBLIC_DEV_AUTO_LOGIN": "false",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "135204619232-9nq4vgt21od36mkvrs3emst9ng491u4m.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "135204619232-b4k0u587d4nosf7tvn60j34gj41e68te.apps.googleusercontent.com",
-        "EXPO_PUBLIC_POSTHOG_KEY": "",
-        "EXPO_PUBLIC_POSTHOG_HOST": ""
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_vbim92gkDfFHKnnfXSwem2zjJkEJwkejknPZXANffW37",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
       }
     },
     "production": {
@@ -52,8 +52,8 @@
         "EXPO_PUBLIC_DEV_AUTO_LOGIN": "false",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "135204619232-9nq4vgt21od36mkvrs3emst9ng491u4m.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "135204619232-b4k0u587d4nosf7tvn60j34gj41e68te.apps.googleusercontent.com",
-        "EXPO_PUBLIC_POSTHOG_KEY": "",
-        "EXPO_PUBLIC_POSTHOG_HOST": ""
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_vbim92gkDfFHKnnfXSwem2zjJkEJwkejknPZXANffW37",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
       }
     }
   },

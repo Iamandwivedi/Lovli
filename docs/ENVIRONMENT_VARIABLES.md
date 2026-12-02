@@ -64,7 +64,7 @@ The mobile app sends product analytics to PostHog through one module, `mobile/sr
 | Variable | Value | Notes |
 |---|---|---|
 | `EXPO_PUBLIC_POSTHOG_KEY` | the project key, starts with `phc_` | A public identifier, like an OAuth client ID, not a secret. It lives in `mobile/.env` for local builds and in every profile of `mobile/eas.json` for EAS builds. |
-| `EXPO_PUBLIC_POSTHOG_HOST` | `https://eu.i.posthog.com` or `https://us.i.posthog.com` | The region the project was created in. A key sent to the wrong region is silently dropped, so the app refuses to guess. |
+| `EXPO_PUBLIC_POSTHOG_HOST` | `https://eu.i.posthog.com` or `https://us.i.posthog.com` | The region the project was created in. A key sent to the wrong region is silently dropped, so the app refuses to guess. The Lovli project is on the US cloud. |
 
 Analytics is a silent no-op when either variable is empty. It is also a no-op in development builds unless `EXPO_PUBLIC_ANALYTICS_DEBUG=true`, so working on the app does not pollute the data. A build made before the analytics packages were added still boots: the SDK is loaded lazily and a missing native module turns analytics off instead of crashing.
 
@@ -76,6 +76,7 @@ Privacy rules. These are fixed, because the brand promise is that chats stay pri
 - Event properties are enums, booleans and small counts only. The module's types enforce this and a runtime filter drops anything else.
 - Screen names come from the route template (for example `memory/[id]`), never from a path that contains an id.
 - The deep link that opened the app is stripped from PostHog's built in "Application Opened" event.
+- GeoIP lookup is off (`disableGeoip`), so PostHog does not turn the request's IP address into a city or country.
 - Install and open events are PostHog's own app lifecycle events. There is no custom app opened event.
 
 Events: `signup_completed`, `login_completed`, `onboarding_completed`, `sample_flow_viewed`, `reply_generated`, `reply_generation_failed`, `reply_copied`, `limit_reached`, `paywall_viewed`, `waitlist_joined`, `ask_lovli_message_sent`, `decode_run`, `feature_run`, `memory_card_created`, `account_deleted`. Their exact properties are the `EventProps` type in `analytics.ts`.

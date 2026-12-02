@@ -8,6 +8,7 @@
 // not up for negotiation:
 //   - Session replay is off. Touch, text and screen autocapture are off: they
 //     only exist on PostHogProvider, which this app does not mount.
+//   - GeoIP lookup is off, so events are not tagged with a location.
 //   - Never send chat text, screenshot content, reply text, a person's name,
 //     memory facts, the user's name or the user's email.
 //   - identify() takes the Lovli user id and at most the plan.
@@ -138,6 +139,9 @@ export const initAnalytics = (): void => {
         setDefaultPersonProperties: false,
         // No person profile until someone signs in.
         personProfiles: "identified_only",
+        // Tells PostHog not to turn the request's IP address into a city and
+        // country. Every event then carries $geoip_disable: true.
+        disableGeoip: true,
         before_send: (event) => {
           // "Application Opened" carries the deep link that launched the app,
           // and a link can contain an id.

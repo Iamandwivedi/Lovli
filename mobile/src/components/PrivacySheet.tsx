@@ -42,7 +42,7 @@ export const PRIVACY_CARDS: { icon: IoniconName; title: string; line: string }[]
   {
     icon: "trash-outline",
     title: "Delete everything",
-    line: "Settings → Delete my memories removes every person, result and learned preference.",
+    line: "Settings → Delete my memories removes every person, result and learned preference. Delete my account removes all of that and the account itself.",
   },
   {
     // Must stay true to src/lib/analytics.ts. If an event ever carries more
