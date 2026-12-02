@@ -20,6 +20,9 @@ export type User = {
   plan?: Plan;
   auth_provider?: string;
   onboarding_complete?: boolean;
+  /** ISO timestamps set by the server. */
+  created_at?: string;
+  last_login_at?: string | null;
 };
 
 export type AuthResponse = { access_token: string; user: User };
@@ -169,6 +172,12 @@ export const authTestLogin = async () => {
 export const authMe = async () => {
   const { data } = await api.get<User>("/auth/me");
   return data;
+};
+
+// Hard deletes the signed in account and everything it owns on the server.
+// There is no undo and no grace period.
+export const deleteAccount = async () => {
+  await api.delete("/auth/account");
 };
 
 export const authGoogleConfig = async () => {

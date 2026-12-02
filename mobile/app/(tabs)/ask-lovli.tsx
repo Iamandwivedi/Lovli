@@ -18,7 +18,8 @@ import { useFocusEffect } from "expo-router";
 import { Screen } from "@/src/components/Screen";
 import { useToast } from "@/src/context/ToastContext";
 import { askLovli, AskLovliTurn } from "@/src/api/endpoints";
-import { extractErrorMessage } from "@/src/api/client";
+import { extractErrorMessage, isDailyLimitError } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import { storage } from "@/src/utils/storage";
 import { ASK_PENDING_KEY, ASK_THREAD_KEY } from "@/src/config/storage-keys";
 import { colors, radii, typography } from "@/src/theme";
@@ -96,6 +97,7 @@ export default function AskLovliScreen() {
           { id: makeId(), role: "lovli", text: reply },
         ]);
       } catch (err) {
+        if (isDailyLimitError(err)) track("limit_reached");
         setMessages((cur) =>
           cur.map((m) => (m.id === userMsgId ? { ...m, failed: true } : m)),
         );
@@ -118,6 +120,7 @@ export default function AskLovliScreen() {
         .map((m) => ({ role: m.role, text: m.text }));
       setMessages((cur) => [...cur, { id, role: "user", text }]);
       setInput("");
+      track("ask_lovli_message_sent", { has_person: !!personId });
       deliver(id, text, priorHistory, personId);
     },
     [messages, typing, deliver],

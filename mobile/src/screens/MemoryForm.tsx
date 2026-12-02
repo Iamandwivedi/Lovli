@@ -20,6 +20,7 @@ import {
   updateMemoryCard,
 } from "@/src/api/endpoints";
 import { extractErrorMessage } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import { storage } from "@/src/utils/storage";
 import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
 import { resyncNotificationsFromStorage } from "@/src/utils/notifications";
@@ -158,6 +159,7 @@ export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
         toast.success("Memory updated.");
       } else {
         await createMemoryCard(form);
+        track("memory_card_created");
         toast.success("Memory saved.");
       }
       router.back();

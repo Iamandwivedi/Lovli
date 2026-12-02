@@ -58,6 +58,27 @@ export const signInWithGoogle = async (): Promise<string | null> => {
   }
 };
 
+// Account deletion only: withdraws the access Lovli was granted on the Google
+// account, then forgets it on this device. Best effort and capped, because a
+// slow or failing Google call must never hold up or fail the deletion. Never throws.
+const REVOKE_TIMEOUT_MS = 4000;
+export const revokeGoogleAccess = async (): Promise<void> => {
+  if (!isGoogleConfigured()) return;
+  try {
+    ensureConfigured();
+    // Password accounts have no Google session, and revoking without one throws.
+    if (GoogleSignin.hasPreviousSignIn()) {
+      await Promise.race([
+        GoogleSignin.revokeAccess(),
+        new Promise((resolve) => setTimeout(resolve, REVOKE_TIMEOUT_MS)),
+      ]);
+    }
+  } catch {
+    // Nothing to do: the account is already deleted on our side.
+  }
+  await signOutGoogle();
+};
+
 // Clears the SDK's remembered account so the picker shows next time. Never throws.
 export const signOutGoogle = async (): Promise<void> => {
   if (!isGoogleConfigured()) return;

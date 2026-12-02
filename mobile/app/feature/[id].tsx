@@ -26,7 +26,8 @@ import {
   patchMemoryCard,
   runFeature,
 } from "@/src/api/endpoints";
-import { extractErrorMessage } from "@/src/api/client";
+import { extractErrorMessage, isDailyLimitError } from "@/src/api/client";
+import { track } from "@/src/lib/analytics";
 import { trackEvent } from "@/src/lib/memory-events";
 import { storage } from "@/src/utils/storage";
 import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
@@ -147,7 +148,9 @@ export default function FeatureScreen() {
       ]);
       setResult(data);
       setPhase("result");
+      track("feature_run", { feature_id: cfg.id });
     } catch (err) {
+      if (isDailyLimitError(err)) track("limit_reached");
       toast.error(extractErrorMessage(err, "Something went wrong. Try again."));
       setPhase("input");
     }

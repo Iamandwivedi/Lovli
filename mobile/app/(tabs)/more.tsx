@@ -159,7 +159,7 @@ export default function MoreScreen() {
 
         {user?.plan !== "pro" ? (
           <Pressable
-            onPress={() => router.push("/paywall")}
+            onPress={() => router.push({ pathname: "/paywall", params: { source: "more" } })}
             testID="more-pro-row"
             style={({ pressed }) => [styles.upsellRow, pressed && { opacity: 0.85 }]}
           >

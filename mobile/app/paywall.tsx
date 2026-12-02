@@ -1,9 +1,9 @@
 // Premium — V3 glass paywall. VISUAL ONLY (PAYMENTS_ENABLED=false):
 // CTA joins the pro waitlist via POST /api/waitlist {type:'pro', source:'premium_v2'}.
 // Modal screen — no tab bar.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +14,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { joinWaitlist } from "@/src/api/endpoints";
 import { extractErrorMessage } from "@/src/api/client";
+import { PaywallSource, track } from "@/src/lib/analytics";
 import { colors, gradients, radii, typography } from "@/src/theme";
 
 const OUTCOMES = [
@@ -24,8 +25,18 @@ const OUTCOMES = [
   "Priority AI: faster, sharper answers",
 ];
 
+const PAYWALL_SOURCES: PaywallSource[] = ["limit", "settings", "more"];
+
 export default function PremiumScreen() {
   const router = useRouter();
+  // Which entry point opened the paywall. Anything unexpected counts as direct.
+  const params = useLocalSearchParams<{ source?: string }>();
+  const source: PaywallSource = PAYWALL_SOURCES.includes(params.source as PaywallSource)
+    ? (params.source as PaywallSource)
+    : "direct";
+  useEffect(() => {
+    track("paywall_viewed", { source });
+  }, [source]);
   const { user } = useAuth();
   const toast = useToast();
   const [plan, setPlan] = useState<"yearly" | "monthly">("yearly");
@@ -38,6 +49,7 @@ export default function PremiumScreen() {
       setBusy(true);
       await joinWaitlist(user?.email || "", "premium_v2", plan);
       setJoined(true);
+      track("waitlist_joined", { plan });
     } catch (err) {
       toast.error(extractErrorMessage(err, "Could not save that. Try again."));
     } finally {

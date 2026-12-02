@@ -38,6 +38,9 @@ def db(monkeypatch):
 
 @pytest.fixture()
 def client(db):
+    # Write routes refuse a token whose account no longer exists, so the
+    # signed in test user needs a real row.
+    db.users.docs.append({"id": USER_A})
     srv.app.dependency_overrides[srv.get_current_user_id] = lambda: USER_A
     yield TestClient(srv.app)
     srv.app.dependency_overrides.pop(srv.get_current_user_id, None)
@@ -218,7 +221,7 @@ class TestRemovePreference:
 
 class TestPause:
     def test_pause_blocks_capture(self, client, db):
-        _run(db.users.insert_one({"id": USER_A, "memory_paused": False}))
+        _run(db.users.update_one({"id": USER_A}, {"$set": {"memory_paused": False}}))
         r = client.post("/api/memory/pause", json={"paused": True}, headers=_auth())
         assert r.status_code == 200
 
@@ -231,7 +234,7 @@ class TestPause:
         assert _run(try_event()) == 0
 
     def test_unpause_restores_capture(self, client, db):
-        _run(db.users.insert_one({"id": USER_A, "memory_paused": True}))
+        _run(db.users.update_one({"id": USER_A}, {"$set": {"memory_paused": True}}))
         client.post("/api/memory/pause", json={"paused": False}, headers=_auth())
 
         async def try_event():

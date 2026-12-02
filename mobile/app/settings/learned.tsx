@@ -246,5 +246,7 @@ const styles = StyleSheet.create({
   deleteCta: {
     backgroundColor: colors.redFlag, borderRadius: radii.pill, alignItems: "center", paddingVertical: 15, marginTop: 4,
   },
-  deleteCtaText: { ...typography.body.bodyBold, fontSize: 15, color: "#FFFFFF" },
+  // Dark ink on the pale rose fill, matching the delete buttons in Settings.
+  // White on it was about 2.1:1, well under the 4.5:1 AA needs.
+  deleteCtaText: { ...typography.body.bodyBold, fontSize: 15, color: colors.ctaText },
 });

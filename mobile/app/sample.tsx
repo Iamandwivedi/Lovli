@@ -15,6 +15,7 @@ import { StagedLoader, STAGE_MS, buildGenerationStages } from "@/src/components/
 import { SAMPLE_MESSAGES, SAMPLE_PERSON, SAMPLE_RESULT } from "@/src/constants/sample-result";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, space, typography } from "@/src/theme";
+import { track } from "@/src/lib/analytics";
 
 const STAGES = buildGenerationStages(SAMPLE_PERSON);
 
@@ -23,6 +24,10 @@ export default function SampleScreen() {
   const { isAuthed } = useAuth();
   const [phase, setPhase] = useState<"generating" | "results">("generating");
   const [stage, setStage] = useState(0);
+
+  useEffect(() => {
+    track("sample_flow_viewed");
+  }, []);
 
   // Same cadence as a real generation; the cached result lands after the
   // fourth stage has been readable for a beat.

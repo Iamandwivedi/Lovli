@@ -50,6 +50,14 @@ MAX_INLINE_REBUILD_EVENTS = 5000
 # Railway runs a single uvicorn worker (see Procfile).
 _REBUILD_STATE: dict[str, dict] = {}
 
+# user_ids whose account was hard deleted while this process has been up. The
+# memory pipeline refuses them, so a request that was already in flight when
+# the account went away cannot write an event or replay derived documents back
+# into existence. In-process is enough for the same single worker reason as
+# above: after a restart nothing is in flight, and the routes check the users
+# collection for a token that outlived its account.
+_FORGOTTEN_USERS: set[str] = set()
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -81,6 +89,10 @@ async def record_conversation_event(
             logger.warning("dropping unknown event type %r for user %s", type, user_id)
             return None
         if type != "memory_reset" and await is_memory_paused(db, user_id):
+            return None
+        # Checked last, with no await between here and the insert, so an
+        # account deleted during the read above cannot get an event written.
+        if user_id in _FORGOTTEN_USERS:
             return None
 
         now = _now_iso()
@@ -155,6 +167,8 @@ async def rebuild_user_memory(db, user_id: str) -> dict:
 def schedule_rebuild(db, user_id: str) -> None:
     """Debounced per-user rebuild. Multiple events inside the window collapse
     into one replay; events landing mid-replay trigger one more pass."""
+    if user_id in _FORGOTTEN_USERS:
+        return
     state = _REBUILD_STATE.setdefault(user_id, {"dirty": False, "task": None})
     state["dirty"] = True
     task = state.get("task")
@@ -166,6 +180,8 @@ def schedule_rebuild(db, user_id: str) -> None:
             while state["dirty"]:
                 state["dirty"] = False
                 await asyncio.sleep(_REBUILD_DEBOUNCE_SECONDS)
+                if user_id in _FORGOTTEN_USERS:
+                    return
                 count = await db.conversation_events.count_documents({"user_id": user_id})
                 if count > MAX_INLINE_REBUILD_EVENTS:
                     logger.warning(
@@ -204,6 +220,31 @@ async def delete_user_memory(db, user_id: str) -> dict:
         db, user_id=user_id, type="memory_reset", payload={}, source="user"
     )
     return deleted
+
+
+def is_forgotten(user_id: str) -> bool:
+    """True once forget_user() has run for this id in this process."""
+    return user_id in _FORGOTTEN_USERS
+
+
+async def forget_user(user_id: str) -> None:
+    """Account deletion: shut this user's memory pipeline down for good.
+
+    Call it BEFORE deleting the user's documents. From here on no event is
+    recorded and no rebuild is scheduled for this id. A rebuild that is still
+    inside its debounce sleep wakes up and exits without touching the database.
+    One that is already replaying is awaited rather than cancelled: a cancelled
+    write can still land on the server after the caller's deletes, while a
+    finished one is simply deleted along with everything else.
+    """
+    _FORGOTTEN_USERS.add(user_id)
+    state = _REBUILD_STATE.pop(user_id, None)
+    if not state:
+        return
+    state["dirty"] = False
+    task = state.get("task")
+    if task is not None and not task.done():
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def set_memory_paused(db, user_id: str, paused: bool) -> None:
