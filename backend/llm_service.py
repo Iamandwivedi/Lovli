@@ -21,6 +21,13 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+# The model every generation uses when the CLAUDE_MODEL env var is not set.
+# This is the ONLY place a model id is written. Anthropic retires old models:
+# claude-sonnet-4-5-20250929, the previous value, was retired on 30 Nov 2026,
+# and a retired id makes every model call fail. When that happens again,
+# change this one line (or set CLAUDE_MODEL) and nothing else.
+DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
+
 # ----- Lovli prompt templates -----------------------------------------------
 
 # Lovli copy never uses em or en dashes. Every system prompt carries this line
@@ -610,7 +617,7 @@ async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
     if not api_key:
         raise LovliLlmError("ANTHROPIC_API_KEY not configured")
 
-    model = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     prompt_builder = build_user_prompt_v2 if req.rich else build_user_prompt
     prompt_kwargs: dict = dict(
@@ -745,7 +752,7 @@ async def _generate_emergent(req: LovliRequest, retry: bool = False) -> dict:
         api_key=api_key,
         session_id=req.session_id + ("-retry" if retry else ""),
         system_message=LOVLI_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"))
+    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
 
     file_contents = None
     if req.image_base64:
@@ -898,7 +905,7 @@ async def _ask_anthropic(prompt: str) -> str:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
     client = AsyncAnthropic(api_key=api_key)
     try:
         msg = await client.messages.create(
@@ -934,7 +941,7 @@ async def _ask_emergent(prompt: str, session_id: str) -> str:
         api_key=api_key,
         session_id=session_id,
         system_message=ASK_LOVLI_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"))
+    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
     try:
         raw = await chat.send_message(UserMessage(text=prompt))
     except Exception as e:
@@ -1101,7 +1108,7 @@ async def _decode_anthropic(req: DecodeRequest, retry: bool) -> dict:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     content_blocks: list[dict] = []
     if req.image_base64:
@@ -1148,7 +1155,7 @@ async def _decode_emergent(req: DecodeRequest, retry: bool) -> dict:
         api_key=api_key,
         session_id=req.session_id + ("-retry" if retry else ""),
         system_message=DECODE_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"))
+    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
 
     file_contents = None
     if req.image_base64:
@@ -1413,7 +1420,7 @@ async def _feature_anthropic(req: FeatureRequest, retry: bool) -> dict:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     content_blocks: list[dict] = []
     if req.image_base64:
@@ -1460,7 +1467,7 @@ async def _feature_emergent(req: FeatureRequest, retry: bool) -> dict:
         api_key=api_key,
         session_id=req.session_id + ("-retry" if retry else ""),
         system_message=FEATURE_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"))
+    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
 
     file_contents = None
     if req.image_base64:

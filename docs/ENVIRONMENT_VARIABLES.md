@@ -29,7 +29,7 @@ Optional (defaults in code, set only if you need to override):
 | `JWT_ALGORITHM` | `HS256` | |
 | `JWT_EXPIRE_MINUTES` | `10080` (7 days) | |
 | `LLM_PROVIDER` | `auto` | `auto` / `anthropic` / `emergent`. |
-| `CLAUDE_MODEL` | `claude-sonnet-4-5` | Override only if A/B testing. |
+| `CLAUDE_MODEL` | `claude-sonnet-5-5` | The Claude model used for every generation. Leave unset in normal operation. See the CLAUDE_MODEL section below. |
 | `EMERGENT_LLM_KEY` | empty | Optional Emergent fallback. Leave empty for portable Railway deploy. |
 | `ENVIRONMENT` | `production` | |
 | `EMAIL_FROM` | `Lovli <hello@lovli.in>` | Sender for transactional email (password reset). The domain must be verified in Resend. |
@@ -40,6 +40,16 @@ Optional (defaults in code, set only if you need to override):
 | `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `10000` | How long a request waits for a reachable node before failing. |
 | `WEB_CONCURRENCY` | `1` | Uvicorn workers. Keep at 1 while the memory-context cache is in-process — see `docs/DATABASE.md` §4. |
 | `EVENT_RETENTION_DAYS` | unset (keep forever) | When set, behavioural events get an `expires_at` date and age out via a TTL index. Derived memory survives. |
+
+### CLAUDE_MODEL
+
+Which Claude model the backend calls for replies, Ask Lovli, decode and the feature tools.
+
+- **Unset (recommended):** the backend uses `DEFAULT_CLAUDE_MODEL` in `backend/llm_service.py`, currently `claude-sonnet-5-5`. That constant is the only place a model id is written in the code.
+- **Set:** the value overrides the code default for every call, on both the direct Anthropic path and the Emergent fallback. Use the exact id from Anthropic's models list, for example `claude-sonnet-5-5`.
+- **An override outlives a code change.** If `CLAUDE_MODEL` is set on Railway, changing the constant does nothing. Check the Railway Variables tab before assuming a deploy changed the model.
+- **Retired models fail every call.** Anthropic retires old models on published dates. `claude-sonnet-4-5-20250929`, the previous default, was retired on 30 Nov 2026. A retired id makes every generation fail, which the app shows as "couldn't reply right now". The fix is to change the constant or this variable to a current id.
+- **Changing it is a behaviour change, not only a rename.** Newer models can differ in speed, cost and how much of `max_tokens` they spend on thinking before the visible answer. Run a few real generations after any change.
 
 ## Frontend (Vercel → Project → Settings → Environment Variables)
 
