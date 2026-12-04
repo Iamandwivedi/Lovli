@@ -16,10 +16,14 @@ The service NEVER exposes the API key. It is read from process env only.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Optional
+
+logger = logging.getLogger("lovli.llm")
 
 # The model every generation uses when the CLAUDE_MODEL env var is not set.
 # This is the ONLY place a model id is written. Anthropic retires old models:
@@ -27,6 +31,55 @@ from typing import Optional
 # and a retired id makes every model call fail. When that happens again,
 # change this one line (or set CLAUDE_MODEL) and nothing else.
 DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
+
+# ---- Request settings for the direct Anthropic calls ------------------------
+# Claude Sonnet 5.5 thinks before it answers by default, and that thinking is
+# billed as output and counts toward max_tokens. Lovli's calls are single
+# short answers, so up-front thinking is switched off (see _thinking_param)
+# and each limit below leaves room well beyond the answer itself. A reply that
+# still hits its limit is an error, never a silently shortened answer.
+MAX_TOKENS_REPLIES = 3000
+MAX_TOKENS_ASK = 1500
+MAX_TOKENS_DECODE = 2500
+MAX_TOKENS_FEATURE = 2500
+
+# How hard the model works on each answer. Overridable with CLAUDE_EFFORT.
+DEFAULT_CLAUDE_EFFORT = "medium"
+# With thinking off (between_tools) the API accepts only these three levels.
+# "xhigh" and "max" return a 400 there, so they are not offered.
+ALLOWED_CLAUDE_EFFORTS = ("low", "medium", "high")
+
+# Models that take thinking {"type": "between_tools"}. Every other model
+# rejects that value, so it is only sent to these. Matched as a substring so a
+# platform prefix or suffix on the id does not matter.
+_BETWEEN_TOOLS_MODELS = ("sonnet-5-5",)
+
+
+def _claude_effort() -> str:
+    """The effort level to send: CLAUDE_EFFORT if it is a usable value."""
+    raw = (os.environ.get("CLAUDE_EFFORT") or "").strip().lower()
+    if not raw:
+        return DEFAULT_CLAUDE_EFFORT
+    if raw not in ALLOWED_CLAUDE_EFFORTS:
+        logger.warning(
+            "CLAUDE_EFFORT=%r is not one of %s, using %r",
+            raw, ALLOWED_CLAUDE_EFFORTS, DEFAULT_CLAUDE_EFFORT,
+        )
+        return DEFAULT_CLAUDE_EFFORT
+    return raw
+
+
+def _thinking_param(model: str) -> Optional[dict]:
+    """Turn up-front thinking off where the model allows it.
+
+    Sonnet 5.5 rejects {"type": "disabled"} with a 400. Its off switch is
+    {"type": "between_tools"}, which takes no other field. No other model
+    accepts that value, so for a CLAUDE_MODEL override the parameter is left
+    out and the model runs with its own default.
+    """
+    if any(name in model for name in _BETWEEN_TOOLS_MODELS):
+        return {"type": "between_tools"}
+    return None
 
 # ----- Lovli prompt templates -----------------------------------------------
 
@@ -609,8 +662,15 @@ def _resolve_provider() -> str:
 
 # ---- Direct Anthropic provider --------------------------------------------
 
-async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
-    """Use the official Anthropic SDK with Claude Vision."""
+async def _anthropic_text(
+    *, what: str, system: str, content: list[dict], max_tokens: int
+) -> str:
+    """Send one request straight to Anthropic and return the answer text.
+
+    The only place a direct request is built, so the four callers (replies,
+    Ask Lovli, decode, features) cannot drift apart. `what` names the caller
+    in logs and errors. Never logs prompt or answer text, only metadata.
+    """
     from anthropic import AsyncAnthropic  # local import to keep import-time light
 
     api_key = os.environ.get("ANTHROPIC_API_KEY")
@@ -618,7 +678,63 @@ async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
         raise LovliLlmError("ANTHROPIC_API_KEY not configured")
 
     model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
+    effort = _claude_effort()
+    params: dict = dict(
+        model=model,
+        max_tokens=max_tokens,
+        system=system,
+        messages=[{"role": "user", "content": content}],
+        output_config={"effort": effort},
+    )
+    thinking = _thinking_param(model)
+    if thinking is not None:
+        params["thinking"] = thinking
 
+    client = AsyncAnthropic(api_key=api_key)
+    started = time.monotonic()
+    try:
+        msg = await client.messages.create(**params)
+    except Exception as e:  # network / 4xx / 5xx
+        raise LovliLlmError(f"anthropic call failed: {e}") from e
+    seconds = time.monotonic() - started
+
+    stop_reason = getattr(msg, "stop_reason", None)
+    usage = getattr(msg, "usage", None)
+    call = {
+        "what": what,
+        "model": getattr(msg, "model", None) or model,
+        "effort": effort,
+        "stop_reason": stop_reason,
+        "input_tokens": getattr(usage, "input_tokens", None),
+        "output_tokens": getattr(usage, "output_tokens", None),
+        "max_tokens": max_tokens,
+        "seconds": round(seconds, 2),
+    }
+    logger.info(
+        "anthropic %(what)s | model=%(model)s effort=%(effort)s "
+        "stop_reason=%(stop_reason)s in=%(input_tokens)s out=%(output_tokens)s "
+        "max_tokens=%(max_tokens)s %(seconds)ss",
+        call,
+        extra={"llm_call": call},
+    )
+
+    if stop_reason == "max_tokens":
+        # The answer was cut off part way. For the JSON callers that would
+        # surface as a confusing parse error, so name the real cause here.
+        raise LovliLlmError(
+            f"anthropic {what} reply was cut off: stop_reason=max_tokens "
+            f"(limit {max_tokens}). The incomplete answer was discarded. "
+            "Raise the limit for this call or lower CLAUDE_EFFORT."
+        )
+
+    # Read by block type, not position: a response can start with thinking blocks.
+    return "".join(
+        block.text for block in msg.content if getattr(block, "type", None) == "text"
+    ).strip()
+
+
+async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
+    """Use the official Anthropic SDK with Claude Vision."""
     prompt_builder = build_user_prompt_v2 if req.rich else build_user_prompt
     prompt_kwargs: dict = dict(
         platform=req.platform,
@@ -671,20 +787,12 @@ async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
         )
     content_blocks.append({"type": "text", "text": user_prompt})
 
-    client = AsyncAnthropic(api_key=api_key)
-    try:
-        msg = await client.messages.create(
-            model=model,
-            max_tokens=1536 if req.rich else 1024,
-            system=LOVLI_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": content_blocks}],
-        )
-    except Exception as e:  # network / 4xx / 5xx
-        raise LovliLlmError(f"anthropic call failed: {e}") from e
-
-    raw = "".join(
-        block.text for block in msg.content if getattr(block, "type", None) == "text"
-    ).strip()
+    raw = await _anthropic_text(
+        what="replies",
+        system=LOVLI_SYSTEM_PROMPT,
+        content=content_blocks,
+        max_tokens=MAX_TOKENS_REPLIES,
+    )
     return _parse_with_validation(raw, rich=req.rich)
 
 
@@ -900,25 +1008,12 @@ def _build_ask_prompt(
 
 
 async def _ask_anthropic(prompt: str) -> str:
-    from anthropic import AsyncAnthropic  # local import to keep import-time light
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
-    client = AsyncAnthropic(api_key=api_key)
-    try:
-        msg = await client.messages.create(
-            model=model,
-            max_tokens=512,
-            system=ASK_LOVLI_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": [{"type": "text", "text": prompt}]}],
-        )
-    except Exception as e:
-        raise LovliLlmError(f"anthropic call failed: {e}") from e
-    raw = "".join(
-        block.text for block in msg.content if getattr(block, "type", None) == "text"
-    ).strip()
+    raw = await _anthropic_text(
+        what="ask_lovli",
+        system=ASK_LOVLI_SYSTEM_PROMPT,
+        content=[{"type": "text", "text": prompt}],
+        max_tokens=MAX_TOKENS_ASK,
+    )
     if not raw:
         raise LovliLlmError("anthropic returned empty reply")
     return raw
@@ -1103,13 +1198,6 @@ def _build_decode_prompt(req: DecodeRequest, retry: bool) -> str:
 
 
 async def _decode_anthropic(req: DecodeRequest, retry: bool) -> dict:
-    from anthropic import AsyncAnthropic
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
-
     content_blocks: list[dict] = []
     if req.image_base64:
         content_blocks.append({
@@ -1122,19 +1210,12 @@ async def _decode_anthropic(req: DecodeRequest, retry: bool) -> dict:
         })
     content_blocks.append({"type": "text", "text": _build_decode_prompt(req, retry)})
 
-    client = AsyncAnthropic(api_key=api_key)
-    try:
-        msg = await client.messages.create(
-            model=model,
-            max_tokens=1024,
-            system=DECODE_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": content_blocks}],
-        )
-    except Exception as e:
-        raise LovliLlmError(f"anthropic call failed: {e}") from e
-    raw = "".join(
-        b.text for b in msg.content if getattr(b, "type", None) == "text"
-    ).strip()
+    raw = await _anthropic_text(
+        what="decode",
+        system=DECODE_SYSTEM_PROMPT,
+        content=content_blocks,
+        max_tokens=MAX_TOKENS_DECODE,
+    )
     return validate_decode_payload(parse_lovli_json(raw))
 
 
@@ -1415,13 +1496,6 @@ def _build_feature_prompt(req: FeatureRequest, retry: bool) -> str:
 
 
 async def _feature_anthropic(req: FeatureRequest, retry: bool) -> dict:
-    from anthropic import AsyncAnthropic
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise LovliLlmError("ANTHROPIC_API_KEY not configured")
-    model = os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
-
     content_blocks: list[dict] = []
     if req.image_base64:
         content_blocks.append({
@@ -1434,19 +1508,12 @@ async def _feature_anthropic(req: FeatureRequest, retry: bool) -> dict:
         })
     content_blocks.append({"type": "text", "text": _build_feature_prompt(req, retry)})
 
-    client = AsyncAnthropic(api_key=api_key)
-    try:
-        msg = await client.messages.create(
-            model=model,
-            max_tokens=1024,
-            system=FEATURE_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": content_blocks}],
-        )
-    except Exception as e:
-        raise LovliLlmError(f"anthropic call failed: {e}") from e
-    raw = "".join(
-        b.text for b in msg.content if getattr(b, "type", None) == "text"
-    ).strip()
+    raw = await _anthropic_text(
+        what="feature",
+        system=FEATURE_SYSTEM_PROMPT,
+        content=content_blocks,
+        max_tokens=MAX_TOKENS_FEATURE,
+    )
     return validate_feature_payload(parse_lovli_json(raw), req.feature_id)
 
 
