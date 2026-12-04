@@ -30,6 +30,7 @@ Optional (defaults in code, set only if you need to override):
 | `JWT_EXPIRE_MINUTES` | `10080` (7 days) | |
 | `LLM_PROVIDER` | `auto` | `auto` / `anthropic` / `emergent`. |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | The Claude model used for every generation. Leave unset in normal operation. See the CLAUDE_MODEL section below. |
+| `CLAUDE_EFFORT` | `medium` | How hard the model works on each answer: `low`, `medium` or `high`. Leave unset in normal operation. See the CLAUDE_EFFORT section below. |
 | `EMERGENT_LLM_KEY` | empty | Optional Emergent fallback. Leave empty for portable Railway deploy. |
 | `ENVIRONMENT` | `production` | |
 | `EMAIL_FROM` | `Lovli <hello@lovli.in>` | Sender for transactional email (password reset). The domain must be verified in Resend. |
@@ -50,6 +51,31 @@ Which Claude model the backend calls for replies, Ask Lovli, decode and the feat
 - **An override outlives a code change.** If `CLAUDE_MODEL` is set on Railway, changing the constant does nothing. Check the Railway Variables tab before assuming a deploy changed the model.
 - **Retired models fail every call.** Anthropic retires old models on published dates. `claude-sonnet-4-5-20250929`, the previous default, was retired on 30 Nov 2026. A retired id makes every generation fail, which the app shows as "couldn't reply right now". The fix is to change the constant or this variable to a current id.
 - **Changing it is a behaviour change, not only a rename.** Newer models can differ in speed, cost and how much of `max_tokens` they spend on thinking before the visible answer. Run a few real generations after any change.
+
+### CLAUDE_EFFORT
+
+How much work the model puts into each answer on the direct Anthropic path. Sent as `output_config.effort` on all four calls (replies, Ask Lovli, decode, feature tools).
+
+- **Unset (recommended):** `medium`, from `DEFAULT_CLAUDE_EFFORT` in `backend/llm_service.py`.
+- **Allowed values:** `low`, `medium`, `high`. Case and surrounding spaces are ignored.
+- **`xhigh` and `max` are not allowed here.** Lovli turns the model's up-front thinking off (`thinking: {"type": "between_tools"}`), and the API answers `xhigh` or `max` with a 400 in that mode. Any value outside the three allowed ones is ignored with a warning in the log, and `medium` is used.
+- **What it trades:** higher effort can give a more careful answer, and costs more output tokens and more seconds. Lower effort is faster and cheaper.
+- **The Emergent fallback ignores it.** Only the direct Anthropic calls send it.
+
+Related settings that are fixed in code, not env vars:
+
+| Call | `max_tokens` |
+|---|---|
+| Replies | 3000 |
+| Ask Lovli | 1500 |
+| Decode | 2500 |
+| Feature tools | 2500 |
+
+A reply that reaches its limit is cut off part way. The backend treats that as a failure, not as a short answer: it raises an error whose text contains `stop_reason=max_tokens`, and the user sees the normal "try again" message. Search the Railway log for `stop_reason=max_tokens` to find these. Every direct call also logs one line with the model, effort, stop reason, token counts and seconds. That line never contains chat or reply text.
+
+`thinking: {"type": "between_tools"}` is only sent when the model is Claude Sonnet 5.5. No other model accepts it, so with a different `CLAUDE_MODEL` the parameter is left out and that model runs with its own default thinking.
+
+To check a model or effort change against the real API, run `cd backend && ANTHROPIC_API_KEY=... python -m scripts.smoke_llm`. It makes four real requests straight to Anthropic, one per call, and prints the stop reason, tokens and seconds for each. It never calls `api.lovli.in`.
 
 ## Frontend (Vercel → Project → Settings → Environment Variables)
 
