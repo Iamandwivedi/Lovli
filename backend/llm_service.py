@@ -1001,6 +1001,25 @@ def _parse_with_validation(raw: str, *, rich: bool = False) -> dict:
     return payload
 
 
+def _unusable_twice(provider: str, error: Exception) -> LovliLlmError:
+    """The error for a model whose answer was unusable on both tries.
+
+    Replies, decode and the feature tools ask again once when the answer does
+    not parse or has the wrong shape. A second unusable answer is a model
+    failure like any other, so it has to leave the service as LovliLlmError.
+    Left as the parse error it was, it went past the routes' handling and the
+    user got a bare 500 instead of the usual "try again" 503.
+
+    Only the kind of error is named, never its text. A validation error can
+    quote the model's answer, which this service never logs. And a parse
+    error's text carries a character position: at position 503 it would read
+    as a temporary outage and send the request on to the fallback provider.
+    """
+    return LovliLlmError(
+        f"{provider} gave an unusable JSON answer twice ({type(error).__name__})"
+    )
+
+
 # ----- Public API -----------------------------------------------------------
 
 @_budgeted("replies")
@@ -1044,7 +1063,10 @@ async def generate_replies(req: LovliRequest) -> dict:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
             # bad JSON / schema — one stricter retry on same provider
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)
@@ -1394,7 +1416,10 @@ async def decode_situation(req: DecodeRequest) -> dict:
         try:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)
@@ -1693,7 +1718,10 @@ async def generate_feature(req: FeatureRequest) -> dict:
         try:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)
