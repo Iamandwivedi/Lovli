@@ -44,6 +44,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Request,
     UploadFile,
 )
 from fastapi.responses import JSONResponse
@@ -168,6 +169,10 @@ DAILY_LIMIT_FREE = 10  # PR4: bumped 8 → 10 — feature tools share the counte
 DAILY_LIMIT_PRO = 10_000
 ALLOWED_IMAGE_MIME = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 MAX_IMAGE_BYTES = 6 * 1024 * 1024  # 6MB
+# Status for a request whose client went away before the answer was ready.
+# Not a standard code (nginx uses it the same way). No client ever receives
+# it, because there is nobody left to receive anything. It exists for logs.
+CLIENT_CLOSED_REQUEST = 499
 
 
 def _memory_engine_enabled() -> bool:
@@ -255,6 +260,35 @@ def _normalize_local_date(client_local_date: Optional[str]) -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _local_date_or_stored(client_local_date: Optional[str], user: dict) -> str:
+    """The day a request counts against when its client may not send a date.
+
+    Used by /ask-lovli, which older app builds call with no date at all.
+    Guessing the UTC date for them was the bug: every other route uses
+    the phone's local date, and from local midnight until 05:30 in India the
+    two differ, so an Ask Lovli call and a Reply call each zeroed the count
+    the other had just set and the free limit never applied.
+
+    With a date from the client, this is the same as every other route.
+    Without one, the stored date is kept, so the count is left alone. The one
+    exception stops such a client being held to an old day's count for good:
+    once the stored date is over everywhere on Earth, a new day has certainly
+    begun for this phone too. UTC-12 is the last place a date arrives, so
+    "over everywhere" means "before today's date at UTC-12". No phone's own
+    date is behind that one, so moving the stored date to it never puts it
+    ahead of the phone, and the two kinds of call cannot undo each other.
+    """
+    if client_local_date and _DATE_RE.match(client_local_date):
+        return client_local_date
+    stored = user.get("last_generation_reset_date")
+    today_at_utc_minus_12 = (
+        datetime.now(timezone.utc) - timedelta(hours=12)
+    ).strftime("%Y-%m-%d")
+    if not stored or stored < today_at_utc_minus_12:
+        return today_at_utc_minus_12
+    return stored
+
+
 async def _maybe_reset_daily(user: dict, local_date: str) -> dict:
     if user.get("last_generation_reset_date") != local_date:
         await db.users.update_one(
@@ -334,6 +368,37 @@ def _refuse_deleted_account(user_id: str) -> None:
     """
     if is_forgotten(user_id):
         raise _account_gone()
+
+
+async def _stop_if_client_gone(request: Request, user_id: str, what: str) -> None:
+    """Also for the writes that follow a slow LLM call.
+
+    The app stops waiting for a request after 60 seconds, and the user can
+    cancel sooner. The handler does not notice: it runs on to the end. If the
+    client has gone by the time the model answers, nobody will see the result,
+    so it must not be stored and must not use one of the user's daily replies.
+    Otherwise the retry that follows costs a second one.
+
+    Called once, straight after the model call and before any write, so a
+    request is either stored and counted in full or not at all.
+    """
+    try:
+        gone = await request.is_disconnected()
+    except Exception:
+        # Carry on as before this check existed. Throwing away an answer the
+        # user is still waiting for would be the worse mistake.
+        logger.exception("could not tell whether the client is still connected")
+        return
+    if gone:
+        logger.info(
+            "%s: client gone before the model answered, user %s. "
+            "Result discarded, nothing stored or counted.",
+            what, user_id,
+        )
+        raise HTTPException(
+            status_code=CLIENT_CLOSED_REQUEST,
+            detail="The request was closed before the reply was ready.",
+        )
 
 
 async def _insert_generation(user_id: str, gdoc: dict) -> None:
@@ -980,6 +1045,7 @@ def _dedupe_suggested_facts(facts: list[dict], mc: dict) -> list[dict]:
     response_model_exclude_none=True,
 )
 async def generate_replies_endpoint(
+    request: Request,
     platform: str = Form(...),
     vibe: str = Form(...),
     language: str = Form("Hinglish"),
@@ -1155,6 +1221,8 @@ async def generate_replies_endpoint(
             detail="Lovli couldn't generate replies right now. Try again.",
         )
 
+    await _stop_if_client_gone(request, user_id, "generate-replies")
+
     # PR-INT: when rich=true, the LLM result has replies as [{text,label}] +
     # an additional "read" block. Flatten replies → [str] for the contract,
     # extract labels into reply_labels, and surface read alongside. When
@@ -1299,6 +1367,7 @@ async def generate_replies_endpoint(
 @api.post("/ask-lovli", response_model=AskLovliResponse, response_model_exclude_none=True)
 async def ask_lovli_endpoint(
     req: AskLovliRequest,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
 ):
     """PR-V2-4: one Ask Lovli coach-chat turn.
@@ -1313,7 +1382,7 @@ async def ask_lovli_endpoint(
         raise HTTPException(status_code=400, detail="Say something first.")
 
     user = await _get_user(user_id)
-    local_date = _normalize_local_date(None)
+    local_date = _local_date_or_stored(req.client_local_date, user)
     user = await _maybe_reset_daily(user, local_date)
 
     limit = _daily_limit(user["plan"])
@@ -1402,6 +1471,7 @@ async def ask_lovli_endpoint(
             detail="Lovli couldn't reply right now. Try again.",
         )
 
+    await _stop_if_client_gone(request, user_id, "ask-lovli")
     _refuse_deleted_account(user_id)
     await record_conversation_event(
         db,
@@ -1461,6 +1531,7 @@ async def ask_lovli_endpoint(
 
 @api.post("/decode", response_model=DecodeResponse, response_model_exclude_none=True)
 async def decode_endpoint(
+    request: Request,
     manual_text: Optional[str] = Form(None),
     feeling: Optional[str] = Form(None),
     memory_card_id: Optional[str] = Form(None),
@@ -1581,6 +1652,8 @@ async def decode_endpoint(
             detail="Lovli couldn't decode this right now. Try again.",
         )
 
+    await _stop_if_client_gone(request, user_id, "decode")
+
     # PR4c: persist decode results so they appear in the More-tab RECENT strip.
     gen = Generation(
         user_id=user_id,
@@ -1636,6 +1709,7 @@ async def decode_endpoint(
 
 @api.post("/feature", response_model=FeatureResponse, response_model_exclude_none=True)
 async def feature_endpoint(
+    request: Request,
     feature_id: str = Form(...),
     manual_text: Optional[str] = Form(None),
     text_secondary: Optional[str] = Form(None),
@@ -1770,6 +1844,8 @@ async def feature_endpoint(
             status_code=503,
             detail="Lovli couldn't work through this right now. Try again.",
         )
+
+    await _stop_if_client_gone(request, user_id, f"feature:{feature_id}")
 
     has_text = bool((manual_text and manual_text.strip()) or (draft_text and draft_text.strip()))
     gen = Generation(

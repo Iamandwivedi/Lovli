@@ -112,9 +112,10 @@ def wire(monkeypatch):
     real_client = anthropic.AsyncAnthropic
 
     def offline_client(**kwargs):
+        # The backend now passes its own max_retries. These tests still want none.
+        kwargs["max_retries"] = 0
         return real_client(
             http_client=httpx.AsyncClient(transport=httpx.MockTransport(w.handle)),
-            max_retries=0,
             **kwargs,
         )
 
