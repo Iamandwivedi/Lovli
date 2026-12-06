@@ -409,6 +409,10 @@ class AskLovliRequest(BaseModel):
     message: str
     history: List[AskLovliTurn] = []
     person_id: Optional[str] = None
+    # The phone's own date, YYYY-MM-DD, as the other generation routes take
+    # it. Optional: app builds released before this field existed do not send
+    # it. Anything that is not a date is treated as absent, never rejected.
+    client_local_date: Optional[str] = None
 
 
 class AskLovliResponse(BaseModel):

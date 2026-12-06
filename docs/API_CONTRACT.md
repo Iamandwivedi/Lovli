@@ -27,6 +27,18 @@ All routes are prefixed `/api`. JWT auth via `Authorization: Bearer <token>` hea
 | POST | `/api/feedback` | `{generation_id, copied_reply_index?, feedback?}` | `{ok: true}` | required |
 | GET | `/api/usage?client_local_date=YYYY-MM-DD` | — | `{daily_generation_count, daily_limit, plan}` | required |
 
+### When a generation is counted
+
+These rules cover `/generate-replies`, `/ask-lovli`, `/decode` and `/feature`. No response shape changed with them.
+
+**Counted only on success.** A request uses one of the user's daily replies only when it ends in a `200`. The error responses these routes return on purpose (`400`, `401`, `413`, `429`, `503`) add nothing to `daily_generation_count` and store no result.
+
+**Slow model.** The model step has a total time budget of 45 seconds (`LLM_BUDGET_SECONDS`, see `docs/ENVIRONMENT_VARIABLES.md`), which ends before the app's own 60 second timeout. When it runs out the route answers its usual `503`, exactly as for any other model failure.
+
+**Abandoned requests.** Each of the four routes checks once, straight after the model answers, whether the client is still connected. If it has gone (the app's timeout, or the user cancelling), the result is thrown away: no generation row, no Ask Lovli thread update, no `reply_generated` event, and `daily_generation_count` does not change. Trying again is then counted once, not twice. The server closes such a request with status `499`, which no client ever receives. For this to work a client that cancels has to really close the HTTP request (abort it), not only stop showing the spinner.
+
+One gap remains: if the connection drops after that check, while the result is being stored or is on its way back, the request is counted although the app may never have shown it. Closing that would need a request id that the client repeats on a retry.
+
 ## Memory
 
 | Method | Path | Body | Response | Auth |
@@ -78,11 +90,14 @@ Request (JSON):
 {
   "message": "string (required, non-empty)",
   "history": [{ "role": "user" | "lovli", "text": "string" }],
-  "person_id": "string | null"
+  "person_id": "string | null",
+  "client_local_date": "YYYY-MM-DD | null"
 }
 ```
 - `history` is capped server-side at the last ~20 turns.
 - `person_id` (optional) pulls that memory card into the coach's context.
+- `client_local_date` (optional, added December 2026) is the phone's own date, the same value `/generate-replies`, `/decode`, `/feature`, `/usage` and `/bootstrap` take. New builds should send it: it is what tells the server a new day has started. A value that is not `YYYY-MM-DD` is treated as absent, never rejected.
+- Without `client_local_date` (every build before the field existed) the server keeps the day already stored for the user by the other routes, so an Ask Lovli call never resets the daily count on its own guess. The one exception: once the stored date is over in every time zone on Earth, a new day has certainly started and the count starts again. Before this, the route used the UTC date, which between local midnight and 05:30 in India is a different date from the phone's, so Ask Lovli and Reply calls kept resetting each other's count.
 
 Response `200`:
 ```json
