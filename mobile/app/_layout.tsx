@@ -1,6 +1,7 @@
-// Root layout: wraps the app in providers, loads Lovli fonts, configures Stack routes.
-// Fonts are the real families the theme tokens name (Bricolage Grotesque for
-// display, Outfit for body), loaded from their expo-google-fonts packages.
+// Root layout: wraps the app in providers, loads the Lovli fonts, configures
+// the Stack. Fonts load under the exact names in src/theme/typography.ts:
+// Fraunces (the bundled 72pt display cut) for brand moments, Plus Jakarta Sans
+// for everything else, Noto Sans Devanagari for Devanagari text.
 import React, { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Stack, useSegments } from "expo-router";
@@ -10,20 +11,20 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Font from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import {
-  BricolageGrotesque_600SemiBold,
-  BricolageGrotesque_700Bold,
-} from "@expo-google-fonts/bricolage-grotesque";
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+} from "@expo-google-fonts/plus-jakarta-sans";
 import {
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
-} from "@expo-google-fonts/outfit";
+  NotoSansDevanagari_400Regular,
+  NotoSansDevanagari_600SemiBold,
+} from "@expo-google-fonts/noto-sans-devanagari";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { ToastProvider } from "@/src/context/ToastContext";
 import { AppLockGate } from "@/src/components/AppLockGate";
 import { initAnalytics, trackScreen } from "@/src/lib/analytics";
-import { colors } from "@/src/theme/colors";
+import { colors, fonts } from "@/src/theme";
 
 // Keep splash visible until fonts are ready so we never flash unstyled text.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -48,12 +49,14 @@ export default function RootLayout() {
   useEffect(() => {
     let mounted = true;
     Font.loadAsync({
-      BricolageGrotesque_600SemiBold,
-      BricolageGrotesque_700Bold,
-      Outfit_400Regular,
-      Outfit_500Medium,
-      Outfit_600SemiBold,
-      Outfit_700Bold,
+      // The key is the family name from the theme, so no family string lives here.
+      [fonts.brand]: require("../assets/fonts/Fraunces72pt-SemiBold.ttf"),
+      PlusJakartaSans_400Regular,
+      PlusJakartaSans_500Medium,
+      PlusJakartaSans_600SemiBold,
+      PlusJakartaSans_700Bold,
+      NotoSansDevanagari_400Regular,
+      NotoSansDevanagari_600SemiBold,
     })
       .catch(() => {})
       .finally(() => {
@@ -80,15 +83,22 @@ export default function RootLayout() {
         <AuthProvider>
           <ToastProvider>
             <AppLockGate>
-              <StatusBar style="light" />
+              <StatusBar style="dark" />
               <ScreenTracker />
+              {/* Pushed screens use the platform default push. Routes not
+                  listed here are registered by expo-router with the defaults. */}
               <Stack
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: colors.bg },
-                  animation: "fade",
                 }}
-              />
+              >
+                {/* Entry points that are replaced, never pushed: a fade reads
+                    better than a push from nowhere. */}
+                <Stack.Screen name="index" options={{ animation: "fade" }} />
+                <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+                <Stack.Screen name="paywall" options={{ presentation: "modal" }} />
+              </Stack>
             </AppLockGate>
           </ToastProvider>
         </AuthProvider>

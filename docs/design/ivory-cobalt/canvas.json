@@ -1,0 +1,340 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-06T17:38:09Z"
+ },
+ "title": "Lovli Ivory & Cobalt",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Brand.dc.html": {
+   "x": 0,
+   "y": 240,
+   "w": 1200,
+   "h": 1573,
+   "title": "Brand identity"
+  },
+  "System.dc.html": {
+   "x": 1280,
+   "y": 240,
+   "w": 1400,
+   "h": 4986,
+   "title": "Design system"
+  },
+  "Handoff.dc.html": {
+   "x": 2760,
+   "y": 240,
+   "w": 1400,
+   "h": 2044,
+   "title": "Implementation handoff"
+  },
+  "Main.dc.html": {
+   "x": 0,
+   "y": 5626,
+   "w": 390,
+   "h": 844,
+   "title": "Welcome",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Auth.dc.html": {
+   "x": 470,
+   "y": 5626,
+   "w": 390,
+   "h": 844,
+   "title": "Sign up or log in",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Onboarding.dc.html": {
+   "x": 940,
+   "y": 5626,
+   "w": 390,
+   "h": 844,
+   "title": "Quick setup",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Home-First.dc.html": {
+   "x": 0,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Reply Home, first time",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Home-Returning.dc.html": {
+   "x": 470,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Reply Home, returning",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Home-Selected.dc.html": {
+   "x": 940,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Reply Home, person selected",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Home-Attachment.dc.html": {
+   "x": 1410,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Reply Home, screenshot added",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Picker.dc.html": {
+   "x": 1880,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Who are we texting?",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Generating.dc.html": {
+   "x": 2350,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Writing your replies",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Replies.dc.html": {
+   "x": 2820,
+   "y": 6870,
+   "w": 390,
+   "h": 984,
+   "title": "Your replies",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Insights.dc.html": {
+   "x": 3290,
+   "y": 6870,
+   "w": 390,
+   "h": 1367,
+   "title": "Replies, insights open",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Limit.dc.html": {
+   "x": 3760,
+   "y": 6870,
+   "w": 390,
+   "h": 844,
+   "title": "Daily limit reached",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Ask.dc.html": {
+   "x": 0,
+   "y": 8637,
+   "w": 390,
+   "h": 844,
+   "title": "Ask Lovli",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Ask-Chat.dc.html": {
+   "x": 470,
+   "y": 8637,
+   "w": 390,
+   "h": 844,
+   "title": "Ask Lovli, conversation",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Ask-History.dc.html": {
+   "x": 940,
+   "y": 8637,
+   "w": 390,
+   "h": 844,
+   "title": "Ask Lovli, past conversations",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "People.dc.html": {
+   "x": 0,
+   "y": 9881,
+   "w": 390,
+   "h": 844,
+   "title": "People",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Person.dc.html": {
+   "x": 470,
+   "y": 9881,
+   "w": 390,
+   "h": 1213,
+   "title": "Person profile",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Add-Person.dc.html": {
+   "x": 940,
+   "y": 9881,
+   "w": 390,
+   "h": 844,
+   "title": "Add a person",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Tools.dc.html": {
+   "x": 0,
+   "y": 11494,
+   "w": 390,
+   "h": 844,
+   "title": "More tools",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Tool-Input.dc.html": {
+   "x": 470,
+   "y": 11494,
+   "w": 390,
+   "h": 844,
+   "title": "Decode the chat, input",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Tool-Result.dc.html": {
+   "x": 940,
+   "y": 11494,
+   "w": 390,
+   "h": 844,
+   "title": "Decode the chat, result",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Premium.dc.html": {
+   "x": 1410,
+   "y": 11494,
+   "w": 390,
+   "h": 844,
+   "title": "Lovli Premium",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Settings.dc.html": {
+   "x": 1880,
+   "y": 11494,
+   "w": 390,
+   "h": 1185,
+   "title": "Profile and settings",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "Privacy.dc.html": {
+   "x": 2350,
+   "y": 11494,
+   "w": 390,
+   "h": 1080,
+   "title": "What Lovli keeps",
+   "is_interactive": true,
+   "radius": 32
+  },
+  "States.dc.html": {
+   "x": 0,
+   "y": 13079,
+   "w": 1620,
+   "h": 2193,
+   "title": "States"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Brand.dc.html",
+  "System.dc.html",
+  "Handoff.dc.html",
+  "Auth.dc.html",
+  "Onboarding.dc.html",
+  "Home-First.dc.html",
+  "Home-Returning.dc.html",
+  "Home-Selected.dc.html",
+  "Home-Attachment.dc.html",
+  "Picker.dc.html",
+  "Generating.dc.html",
+  "Replies.dc.html",
+  "Insights.dc.html",
+  "Limit.dc.html",
+  "Ask.dc.html",
+  "Ask-Chat.dc.html",
+  "Ask-History.dc.html",
+  "People.dc.html",
+  "Person.dc.html",
+  "Add-Person.dc.html",
+  "Tools.dc.html",
+  "Tool-Input.dc.html",
+  "Tool-Result.dc.html",
+  "Premium.dc.html",
+  "Settings.dc.html",
+  "Privacy.dc.html",
+  "States.dc.html"
+ ],
+ "notes": {
+  "row0": {
+   "x": 0,
+   "y": 0,
+   "text": "Brand and system",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row1": {
+   "x": 0,
+   "y": 5386,
+   "text": "Start",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row2": {
+   "x": 0,
+   "y": 6630,
+   "text": "Reply",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row3": {
+   "x": 0,
+   "y": 8397,
+   "text": "Ask Lovli",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row4": {
+   "x": 0,
+   "y": 9641,
+   "text": "People",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row5": {
+   "x": 0,
+   "y": 11254,
+   "text": "More tools and account",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row6": {
+   "x": 0,
+   "y": 12839,
+   "text": "States",
+   "kind": "title1",
+   "maxW": 1800
+  }
+ },
+ "designSystems": []
+}

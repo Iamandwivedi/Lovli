@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     width: 56, height: 56, borderRadius: 999, alignItems: "center", justifyContent: "center",
     shadowColor: "#A78BFA", shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 26, elevation: 6,
   },
-  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 21, color: "#050509" },
+  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 21, color: colors.ctaText },
   name: { fontFamily: typography.fonts.displayBold, fontSize: 24, letterSpacing: 0, color: colors.text, marginTop: 12 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
   stagePill: { backgroundColor: colors.violetTint, borderWidth: 1, borderColor: colors.violetTintBorder, borderRadius: radii.pill, paddingHorizontal: 11, paddingVertical: 4 },
@@ -292,8 +292,8 @@ const styles = StyleSheet.create({
   toggleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 4 },
   toggleLabel: { ...typography.body.bodySemibold, fontSize: 14, color: colors.textSoft },
   sheetCta: {
-    backgroundColor: "#FFFFFF", borderRadius: radii.pill, alignItems: "center",
+    backgroundColor: colors.ctaBg, borderRadius: radii.pill, alignItems: "center",
     paddingVertical: 15, marginTop: 4,
   },
-  sheetCtaText: { ...typography.body.bodyBold, fontSize: 15, color: "#050509" },
+  sheetCtaText: { ...typography.body.bodyBold, fontSize: 15, color: colors.ctaText },
 });

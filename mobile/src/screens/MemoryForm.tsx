@@ -375,7 +375,7 @@ export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
                 style={[styles.factAddBtn, !factText.trim() && { opacity: 0.4 }]}
                 testID="fact-add-button"
               >
-                <Ionicons name="add" size={16} color="#050509" />
+                <Ionicons name="add" size={16} color={colors.ctaText} />
                 <Text style={styles.factAddText}>Add</Text>
               </Pressable>
             </View>
@@ -499,12 +499,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.ctaBg,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  factAddText: { color: "#050509", fontSize: fontSize.sm, fontWeight: "700" },
+  factAddText: { color: colors.ctaText, fontSize: fontSize.sm, fontWeight: "700" },
   deleteRow: {
     flexDirection: "row",
     alignItems: "center",

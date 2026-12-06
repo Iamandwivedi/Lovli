@@ -1,93 +1,39 @@
-// Secondary / ghost button — light variant.
-// White or transparent fill, hairline border, textPrimary label. Danger uses redFlag.
+// Secondary button: white fill, hairline border, text label. A thin wrapper
+// over Button that keeps the props older call sites use.
+//
+// Variants: "secondary", "tinted" (brand tint, for "Continue with Aanya"),
+// "text" (no fill, for "Not now") and "destructive" (negative label and icon).
+// "ghost" and "danger" are the old names for "text" and "destructive".
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, ViewStyle } from "react-native";
-import { colors, radii, space, typography } from "@/src/theme";
+import type { StyleProp, ViewStyle } from "react-native";
+import { Button, ButtonSize, ButtonVariant } from "@/src/components/Button";
+import type { IconName } from "@/src/components/Icon";
+
+type Variant = "secondary" | "tinted" | "text" | "destructive" | "ghost" | "danger";
 
 type Props = {
   label: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
-  iconLeft?: React.ReactNode;
-  iconRight?: React.ReactNode;
-  variant?: "secondary" | "ghost" | "danger";
+  style?: StyleProp<ViewStyle>;
+  iconLeft?: IconName | React.ReactElement;
+  iconRight?: IconName | React.ReactElement;
+  variant?: Variant;
+  size?: ButtonSize;
   testID?: string;
+  accessibilityLabel?: string;
 };
 
-export const SecondaryButton: React.FC<Props> = ({
-  label,
-  onPress,
-  loading,
-  disabled,
-  style,
-  iconLeft,
-  iconRight,
-  variant = "secondary",
-  testID,
-}) => {
-  const isDisabled = disabled || loading;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={isDisabled}
-      testID={testID}
-      style={({ pressed }) => [
-        styles.btn,
-        variant === "ghost" && styles.ghost,
-        variant === "danger" && styles.danger,
-        isDisabled && styles.disabled,
-        pressed && !isDisabled && styles.pressed,
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={colors.textPrimary} size="small" />
-      ) : (
-        <View style={styles.inner}>
-          {iconLeft ? <View style={{ marginRight: 8 }}>{iconLeft}</View> : null}
-          <Text
-            style={[
-              styles.label,
-              variant === "danger" && { color: colors.redFlag },
-            ]}
-          >
-            {label}
-          </Text>
-          {iconRight ? <View style={{ marginLeft: 8 }}>{iconRight}</View> : null}
-        </View>
-      )}
-    </Pressable>
-  );
+const VARIANT: Record<Variant, ButtonVariant> = {
+  secondary: "secondary",
+  tinted: "tinted",
+  text: "text",
+  destructive: "destructive",
+  ghost: "text",
+  danger: "destructive",
 };
 
-const styles = StyleSheet.create({
-  btn: {
-    minHeight: 50,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderColor: colors.hairline,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: space.l,
-    paddingVertical: space.s,
-  },
-  ghost: {
-    backgroundColor: "transparent",
-    borderColor: "transparent",
-  },
-  danger: {
-    backgroundColor: "rgba(220, 38, 38, 0.06)",
-    borderColor: "rgba(220, 38, 38, 0.22)",
-  },
-  inner: { flexDirection: "row", alignItems: "center" },
-  label: {
-    ...typography.body.bodySemibold,
-    color: colors.textPrimary,
-    fontSize: 15,
-  },
-  disabled: { opacity: 0.5 },
-  pressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
-});
+export const SecondaryButton: React.FC<Props> = ({ variant = "secondary", size = "medium", ...rest }) => (
+  <Button variant={VARIANT[variant]} size={size} {...rest} />
+);

@@ -317,7 +317,7 @@ export default function SettingsScreen() {
             <Pressable key={o} onPress={() => onPick(o)} style={[styles.option, pickerValue === o && styles.optionSelected]} testID={`picker-${o}`}>
               <Text style={[styles.optionText, pickerValue === o && styles.optionTextSelected]}>{o}</Text>
               {pickerValue === o ? (
-                <View style={styles.check}><Ionicons name="checkmark" size={13} color="#050509" /></View>
+                <View style={styles.check}><Ionicons name="checkmark" size={13} color={colors.ctaText} /></View>
               ) : null}
             </Pressable>
           ))}
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surfaceSoft, borderWidth: 1, borderColor: "rgba(255,255,255,0.09)", borderRadius: 18, paddingHorizontal: 17 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13 },
   avatar: { width: 32, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 13, color: "#050509" },
+  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 13, color: colors.ctaText },
   email: { ...typography.body.bodySemibold, fontSize: 14, color: colors.text, flex: 1 },
   proBadge: { backgroundColor: "rgba(217,169,110,0.12)", borderWidth: 1, borderColor: "rgba(217,169,110,0.32)", borderRadius: radii.pill, paddingHorizontal: 9, paddingVertical: 3 },
   proBadgeText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, color: colors.amber },

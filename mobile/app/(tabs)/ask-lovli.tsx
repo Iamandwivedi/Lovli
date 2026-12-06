@@ -247,7 +247,7 @@ export default function AskLovliScreen() {
             pressed && { transform: [{ scale: 0.94 }] },
           ]}
         >
-          <Ionicons name="arrow-up" size={20} color="#050509" />
+          <Ionicons name="arrow-up" size={20} color={colors.ctaText} />
         </Pressable>
       </View>
     </Screen>
@@ -438,10 +438,10 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.ctaBg,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#A78BFA",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 20,

@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 17, color: "#050509" },
+  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 17, color: colors.ctaText },
   avatarTint: { backgroundColor: colors.violetTint },
   avatarTintText: { fontFamily: typography.fonts.bodyBold, fontSize: 17, color: colors.lavenderText },
   name: {

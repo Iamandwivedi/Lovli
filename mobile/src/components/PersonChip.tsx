@@ -1,9 +1,83 @@
-// PersonChip — chip with 18px gradient mini-avatar + name.
-// Used by the Reply Home person picker and the Decode input step.
+// Person chips.
+//
+// PersonContextChip is the new one: it says whose notes are in use. Height 44,
+// pill, white, hairline border, padding 0 14 0 6, gap 8: avatar 32, a lead
+// word and the name in 700, then "Change" in cobalt 600. A caption can sit
+// beside it in 12.5 secondary text. With nobody selected it shows a user icon
+// circle and "No one in particular".
+//
+// PersonChip is the older selectable chip, still used by the tool screens
+// until they are rebuilt.
 import React from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { colors, radii, space, typography } from "@/src/theme";
+import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { Avatar } from "@/src/components/Avatar";
+import { Icon } from "@/src/components/Icon";
+import { useFocusRing } from "@/src/components/focus";
+import { colors, fontFor, fonts, radius } from "@/src/theme";
+
+type ContextProps = {
+  /** The selected person's name, or null for nobody. */
+  name: string | null;
+  personId?: string | null;
+  /** The word before the name: "Texting" on Reply home, "About" in Ask Lovli. */
+  lead?: string;
+  /** Shown beside the chip, for example "Using what you saved about her". */
+  caption?: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+};
+
+export const NO_ONE_LABEL = "No one in particular";
+
+export const PersonContextChip: React.FC<ContextProps> = ({
+  name,
+  personId,
+  lead = "Texting",
+  caption,
+  onPress,
+  style,
+  testID,
+}) => {
+  const { focusProps, ringStyle } = useFocusRing();
+  const spoken = name ? `${lead} ${name}. Change` : `${NO_ONE_LABEL}. Change`;
+  return (
+    <View style={[styles.contextRow, style]}>
+      <Pressable
+        onPress={onPress}
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={caption ? `${spoken}. ${caption}` : spoken}
+        {...focusProps}
+        style={({ pressed }) => [styles.contextChip, pressed && styles.pressed, ringStyle]}
+      >
+        {name ? (
+          <Avatar name={name} id={personId} size={32} />
+        ) : (
+          <View style={styles.nobody}>
+            <Icon name="user" size={16} color={colors.textSecondary} />
+          </View>
+        )}
+        {name ? (
+          <Text style={styles.contextText} numberOfLines={1}>
+            {lead}{" "}
+            <Text style={{ fontFamily: fontFor(name, "bold") }}>{name}</Text>
+          </Text>
+        ) : (
+          <Text style={styles.contextText} numberOfLines={1}>
+            {NO_ONE_LABEL}
+          </Text>
+        )}
+        <Text style={styles.change}>Change</Text>
+      </Pressable>
+      {caption ? (
+        <Text style={styles.caption} accessible={false}>
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  );
+};
 
 type Props = {
   name: string;
@@ -22,71 +96,65 @@ export const PersonChip: React.FC<Props> = ({ name, selected, onPress, testID })
     style={({ pressed }) => [
       styles.chip,
       selected ? styles.selected : styles.unselected,
-      pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
+      pressed && !selected && styles.pressed,
     ]}
   >
-    <LinearGradient
-      colors={[colors.gradientStart, colors.gradientEnd]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.avatar}
+    <Avatar name={name} size={24} />
+    <Text
+      style={[
+        styles.name,
+        { fontFamily: fontFor(name, selected ? "semibold" : "medium") },
+        selected && { color: colors.brand },
+      ]}
+      numberOfLines={1}
     >
-      <Text style={styles.avatarText} allowFontScaling={false}>
-        {name.charAt(0).toUpperCase()}
-      </Text>
-    </LinearGradient>
-    <Text style={[styles.name, selected && styles.nameSelected]} numberOfLines={1}>
       {name}
     </Text>
   </Pressable>
 );
 
 const styles = StyleSheet.create({
-  chip: {
+  contextRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  contextChip: {
+    height: 44,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    minHeight: 44,
-    paddingHorizontal: space.l - 2,
-    paddingVertical: space.s - 2,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    maxWidth: 220,
-  },
-  unselected: {
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
-    borderColor: colors.hairline,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexShrink: 1,
   },
-  selected: {
-    backgroundColor: colors.lavender,
-    borderColor: colors.lavender,
-    shadowColor: "#A78BFA",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 4,
-  },
-  avatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 999,
+  nobody: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: {
-    fontFamily: typography.fonts.bodyBold,
-    fontSize: 10,
-    color: "#050509",
+  contextText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.text, flexShrink: 1 },
+  change: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.brand },
+  caption: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17, color: colors.textSecondary },
+
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 44,
+    paddingLeft: 10,
+    paddingRight: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    maxWidth: 220,
   },
-  name: {
-    ...typography.body.bodySemibold,
-    color: colors.textSecondary,
-    fontSize: 13,
-    flexShrink: 1,
-  },
-  nameSelected: {
-    ...typography.body.bodyBold,
-    color: "#050509",
-    fontSize: 13,
-  },
+  unselected: { backgroundColor: colors.surface, borderColor: colors.border },
+  selected: { backgroundColor: colors.brandTint, borderColor: colors.brand },
+  pressed: { backgroundColor: colors.bg },
+  name: { fontSize: 14, lineHeight: 20, color: colors.text, flexShrink: 1 },
 });

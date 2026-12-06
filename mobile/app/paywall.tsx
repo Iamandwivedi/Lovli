@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill, paddingHorizontal: 9, paddingVertical: 3,
     shadowColor: "#A78BFA", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10,
   },
-  bestValueText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, color: "#050509" },
+  bestValueText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, color: colors.ctaText },
   planName: { ...typography.body.bodyBold, fontSize: 15, color: colors.text },
   planPerk: { ...typography.body.bodySemibold, fontSize: 12.5, color: colors.lavenderText, marginTop: 3 },
   planPrice: { ...typography.body.bodyBold, fontSize: 17, color: colors.text },

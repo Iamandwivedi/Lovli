@@ -88,7 +88,7 @@ console.log("relativeDays: 6/6 pass");
 
 const aanya = { id: "1", nickname: "Aanya", platform: "Hinge", stage: "Talking" };
 assert.strictEqual(continuityLine(aanya, today), "Hinge · Talking", "meta fallback");
-assert.strictEqual(continuityLine({ id: "2", nickname: "X" }, today), "nothing saved yet — tap to add");
+assert.strictEqual(continuityLine({ id: "2", nickname: "X" }, today), "nothing saved yet, tap to add");
 assert.strictEqual(
   continuityLine({ ...aanya, facts: [{ text: "likes chai dates", kind: "like" }] }, today),
   "I remember: likes chai dates",
@@ -106,3 +106,18 @@ assert.strictEqual(
   "upcoming beats past",
 );
 console.log("continuityLine: 5/5 pass");
+
+// ---- avatar-tone: a person keeps one tint pair everywhere ---------------------
+const { avatarTone, avatarInitial } = loadTs("src/utils/avatar-tone.ts");
+assert.strictEqual(avatarTone(null), "brand", "no seed falls back to brand");
+assert.strictEqual(avatarTone(""), "brand", "empty seed falls back to brand");
+assert.strictEqual(avatarTone("card-123"), avatarTone("card-123"), "stable for the same id");
+assert.ok(["brand", "positive"].includes(avatarTone("card-123")), "only the two pairs exist");
+const tones = new Set(["a", "b", "c", "d", "e", "f"].map((id) => avatarTone(id)));
+assert.strictEqual(tones.size, 2, "both pairs are used across ids");
+assert.strictEqual(avatarInitial("aanya"), "A");
+assert.strictEqual(avatarInitial("  kabir "), "K");
+assert.strictEqual(avatarInitial(""), "?");
+assert.strictEqual(avatarInitial(null), "?");
+assert.strictEqual(avatarInitial("आन्या"), "आ", "Devanagari first letter");
+console.log("avatarTone + avatarInitial: 10/10 pass");

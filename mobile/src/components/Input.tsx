@@ -1,4 +1,8 @@
-// Input — V3 dark glass field.
+// Text field (spec section 3). Label 14 / 600 with 6 below it. Field: height
+// 52, radius 16, white, 1px `inputEdge` (never the decorative border), text
+// 16 / 24. Focused: 2px cobalt border. Error: 1.5px negative border and, 6
+// below, an alert icon with the message in 13 / 600 negative. Multiline: min
+// height 96.
 import React, { forwardRef, useState } from "react";
 import {
   StyleSheet,
@@ -8,31 +12,61 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { colors, space, typography } from "@/src/theme";
+import { Icon } from "@/src/components/Icon";
+import { colors, fontFor, fonts, radius, textStyles } from "@/src/theme";
 
 type Props = TextInputProps & {
   label?: string;
+  /** Adds "Optional" after the label, weight 500 in secondary text. */
+  optional?: boolean;
   helper?: string;
+  /** Shown under the field with an alert icon. Also turns the border negative. */
+  error?: string | null;
   containerStyle?: ViewStyle;
   multiline?: boolean;
   inputTestID?: string;
 };
 
 export const Input = forwardRef<TextInput, Props>(function Input(
-  { label, helper, containerStyle, multiline, inputTestID, onFocus, onBlur, style, ...rest },
+  {
+    label,
+    optional,
+    helper,
+    error,
+    containerStyle,
+    multiline,
+    inputTestID,
+    onFocus,
+    onBlur,
+    style,
+    value,
+    accessibilityLabel,
+    ...rest
+  },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
+  // The border grows from 1 to 1.5 or 2. Padding shrinks by the same amount so
+  // the text does not move.
+  const borderWidth = focused ? 2 : error ? 1.5 : 1;
+  const inset = borderWidth - 1;
 
   return (
-    <View style={[styles.container, containerStyle]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+    <View style={containerStyle}>
+      {label ? (
+        <Text style={styles.label}>
+          {label}
+          {optional ? <Text style={styles.optional}> Optional</Text> : null}
+        </Text>
+      ) : null}
       <TextInput
         ref={ref}
-        placeholderTextColor={colors.textFaint}
-        cursorColor={colors.violet}
-        selectionColor={colors.violet}
+        placeholderTextColor={colors.textSecondary}
+        cursorColor={colors.brand}
+        selectionColor={colors.brand}
+        accessibilityLabel={accessibilityLabel || label}
         {...rest}
+        value={value}
         multiline={multiline}
         onFocus={(e) => {
           setFocused(true);
@@ -45,51 +79,43 @@ export const Input = forwardRef<TextInput, Props>(function Input(
         testID={inputTestID}
         style={[
           styles.input,
-          multiline && styles.multiline,
-          focused && styles.focused,
+          multiline ? styles.multiline : styles.singleLine,
+          { fontFamily: fontFor(typeof value === "string" ? value : null) },
+          {
+            borderWidth,
+            borderColor: focused ? colors.brand : error ? colors.negative : colors.inputEdge,
+            paddingHorizontal: 16 - inset,
+          },
+          multiline && { paddingVertical: 14 - inset },
           style,
         ]}
       />
-      {helper ? <Text style={styles.helper}>{helper}</Text> : null}
+      {error ? (
+        <View style={styles.errorRow} accessibilityRole="alert">
+          <Icon name="alert-triangle" size={15} color={colors.negative} />
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : helper ? (
+        <Text style={styles.helper}>{helper}</Text>
+      ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  container: { gap: 6 },
-  label: {
-    ...typography.body.label,
-    color: colors.textPrimary,
-    marginLeft: 2,
-  },
+  label: { ...textStyles.fieldLabel, color: colors.text, marginBottom: 6 },
+  optional: { fontFamily: fonts.medium, color: colors.textSecondary },
   input: {
-    backgroundColor: colors.surfaceSoft,
-    borderColor: "rgba(255,255,255,0.09)",
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: space.l,
-    paddingVertical: 14,
-    ...typography.body.base,
-    color: colors.textPrimary,
-    minHeight: 50,
+    backgroundColor: colors.surface,
+    borderRadius: radius.input,
+    fontSize: 16,
+    color: colors.text,
   },
-  multiline: {
-    minHeight: 96,
-    paddingTop: space.m,
-    textAlignVertical: "top",
-  },
-  focused: {
-    borderColor: "rgba(167,139,250,0.42)",
-    shadowColor: colors.violet,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  helper: {
-    ...typography.body.caption,
-    color: colors.textSecondary,
-    marginLeft: 2,
-    marginTop: 2,
-  },
+  // No lineHeight on a single line field: iOS draws the caret and the text
+  // off centre when one is set.
+  singleLine: { height: 52, paddingVertical: 0 },
+  multiline: { minHeight: 96, lineHeight: 24, textAlignVertical: "top" },
+  errorRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  errorText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.negative, flex: 1 },
+  helper: { ...textStyles.secondarySmall, color: colors.textSecondary, marginTop: 6 },
 });
