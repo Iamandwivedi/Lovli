@@ -187,8 +187,9 @@ export type AboutRow = { title: string; value: string };
 
 /**
  * "How you met" with what was typed, and "Aanya's birthday". Only the rows
- * that have something saved. A card from an older build has no typed text:
- * it shows the platform and the city it was saved with.
+ * that have something saved. A card from an older build that has not been
+ * saved in this form yet has no typed text: it shows the platform and the
+ * city it was saved with.
  */
 export function aboutRows(card: MemoryCard): AboutRow[] {
   const rows: AboutRow[] = [];
@@ -232,11 +233,13 @@ export type PersonFormValues = {
 
 export type PersonFormProblem = "name" | "birthday";
 
-// Older builds saved eight more things about a person, each in its own field.
-// The form has no place for them, so the edit form gathers them into Notes,
-// where they can be read, changed or removed (9.1, decided after Phase 5).
-// Each one gets its own line with a plain label. Saving writes Notes and
-// empties the older fields. Leaving without saving changes nothing.
+// Older builds saved more things about a person, each in its own field. The
+// form has no place for them, so the edit form gathers them where they can
+// be read, changed or removed (9.1, decided after Phase 5 and Phase 6).
+// Saving writes what the form shows and empties the older fields. Leaving
+// without saving changes nothing.
+//
+// These nine go into Notes, each on its own line with a plain label.
 export const OLDER_FIELDS = [
   ["likes", "Likes"],
   ["dislikes", "Dislikes"],
@@ -246,26 +249,40 @@ export const OLDER_FIELDS = [
   ["best_approach", "What works"],
   ["boundaries", "Boundaries"],
   ["goal", "Goal"],
+  ["current_situation", "Where things are"],
 ] as const;
 
-export type OlderField = (typeof OLDER_FIELDS)[number][0];
+// The platform and the city answer "How did you meet?" when nothing is typed
+// there yet. When something is, they go into Notes like the rest.
+export const PLACE_FIELDS = [
+  ["platform", "Platform"],
+  ["city", "City"],
+] as const;
 
-/** The older fields that have something in them. */
+export type OlderField = (typeof OLDER_FIELDS)[number][0] | (typeof PLACE_FIELDS)[number][0];
+
+const filled = (card: MemoryCard, key: OlderField): string => (card[key] || "").trim();
+
+/** The older fields that have something in them. Saving empties every one. */
 export const olderFieldsOf = (card: MemoryCard): OlderField[] =>
-  OLDER_FIELDS.filter(([key]) => (card[key] || "").trim()).map(([key]) => key);
+  [...OLDER_FIELDS, ...PLACE_FIELDS].map(([key]) => key).filter((key) => filled(card, key));
+
+/** "How did you meet?": what was typed, else the platform and the city, joined. */
+export const whereMetWithOlderFields = (card: MemoryCard): string =>
+  (card.where_met || "").trim() || PLACE_FIELDS.map(([key]) => filled(card, key)).filter(Boolean).join(", ");
 
 /** The notes, then one line for each older field that has something in it. */
 export function notesWithOlderFields(card: MemoryCard): string {
-  const lines = OLDER_FIELDS.filter(([key]) => (card[key] || "").trim()).map(
-    ([key, label]) => `${label}: ${(card[key] || "").trim()}`,
-  );
+  // With "How did you meet?" already answered, the platform and the city are notes.
+  const fields = (card.where_met || "").trim() ? [...OLDER_FIELDS, ...PLACE_FIELDS] : OLDER_FIELDS;
+  const lines = fields.filter(([key]) => filled(card, key)).map(([key, label]) => `${label}: ${filled(card, key)}`);
   return [(card.notes || "").trim(), ...lines].filter(Boolean).join("\n");
 }
 
 export const formFromCard = (card: MemoryCard): PersonFormValues => ({
   name: card.nickname || "",
   stage: shownStage(card),
-  whereMet: card.where_met || "",
+  whereMet: whereMetWithOlderFields(card),
   birthday: birthdayText(card),
   notes: notesWithOlderFields(card),
 });
@@ -295,8 +312,9 @@ export function newPersonBody(values: PersonFormValues, now = new Date()): Memor
  * nothing to save.
  *
  * A card from an older build opens with its older fields gathered into Notes
- * (see OLDER_FIELDS). Saving it always writes Notes as they now read and
- * empties those fields, so what is saved is exactly what the form showed.
+ * and "How did you meet?" (see OLDER_FIELDS and PLACE_FIELDS). Saving it
+ * writes both as they now read and empties those fields, so what is saved is
+ * exactly what the form showed.
  */
 export function personPatch(card: MemoryCard, values: PersonFormValues, now = new Date()): Partial<MemoryCardInput> {
   const patch: Partial<MemoryCardInput> = {};

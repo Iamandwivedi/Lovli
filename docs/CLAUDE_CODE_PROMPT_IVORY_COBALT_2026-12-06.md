@@ -756,6 +756,18 @@ Decided after Phase 5 (2026-12-07):
    - `pronounFor` and its uses are removed. Text that comes from the model is still left as written.
    - The "I'm dating" preference no longer drives any copy. Its Settings row is dropped in Phase 7 (decision 17). The stored value is still sent.
 
+Decided after Phase 6 (2026-12-07):
+
+1. Lint. The `lint` script runs ESLint directly, `eslint app src`, so it cannot pass silently. `expo lint` printed nothing and exited 0 even with real errors, so every "lint passes" before this point proved nothing. The three older warnings are fixed where that is safe.
+2. First message, status labels on the Writing screen (proposed): "Reading what you told me", "Finding a way in", "Writing your opener".
+3. Older fields, the same rule as the other eight (see "Decided after Phase 5", item 2).
+   - `current_situation` goes into Notes as "Where things are: ...".
+   - `platform` and `city`: if "How did you meet?" is empty, it is prefilled with them joined by ", ". Otherwise they are added to Notes as "Platform: ..." and "City: ...".
+   - All three are cleared on save. Nothing changes if the user leaves without saving.
+4. Improve my text, result headings (proposed). The card label is "What I changed" instead of "Overall read", and positive points sit under "Why it works better" instead of "Good signs". "Worth watching" stays.
+
+Carried into Phase 7: the "I'm dating" row is dropped from Settings (decision 16 as changed after Phase 5).
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.

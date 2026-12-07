@@ -631,17 +631,49 @@ assert.deepStrictEqual(
   { relationship_stage: "", stage: "", stage_duration: "", notes: gathered, ...cleared },
   "clearing the stage clears the older stage fields with it",
 );
+// The three other older fields (9.1, decided after Phase 6).
+const placed = { id: "q", nickname: "Tara", platform: " Hinge ", city: "Mumbai", current_situation: "Texting daily", notes: "Vegetarian" };
+assert.deepStrictEqual(
+  P.formFromCard(placed),
+  { name: "Tara", stage: "", whereMet: "Hinge, Mumbai", birthday: "", notes: "Vegetarian\nWhere things are: Texting daily" },
+  "nothing typed for how they met: the platform and the city answer it",
+);
+assert.deepStrictEqual(
+  P.personPatch(placed, P.formFromCard(placed), june10),
+  { where_met: "Hinge, Mumbai", notes: "Vegetarian\nWhere things are: Texting daily", current_situation: "", platform: "", city: "" },
+  "saving writes both fields and empties all three",
+);
+assert.strictEqual(P.formFromCard({ id: "q", nickname: "Tara", city: "Pune" }).whereMet, "Pune", "one of the two is enough");
+const answered = { ...placed, where_met: "At a wedding" };
+assert.deepStrictEqual(
+  P.formFromCard(answered),
+  { name: "Tara", stage: "", whereMet: "At a wedding", birthday: "", notes: "Vegetarian\nWhere things are: Texting daily\nPlatform: Hinge\nCity: Mumbai" },
+  "how they met is already answered: the platform and the city become notes",
+);
+assert.deepStrictEqual(
+  P.personPatch(answered, P.formFromCard(answered), june10),
+  { notes: "Vegetarian\nWhere things are: Texting daily\nPlatform: Hinge\nCity: Mumbai", current_situation: "", platform: "", city: "" },
+  "what was typed for how they met is left as it is",
+);
+assert.deepStrictEqual(
+  P.personPatch(placed, { ...P.formFromCard(placed), whereMet: "" }, june10),
+  { notes: "Vegetarian\nWhere things are: Texting daily", current_situation: "", platform: "", city: "" },
+  "the prefilled answer was deleted: nothing is written there, and the older fields still go",
+);
+assert.deepStrictEqual(P.olderFieldsOf(placed), ["current_situation", "platform", "city"]);
+
 // Only some older fields, and no notes yet.
 const partial = { id: "p", nickname: "Ira", likes: " Chai ", boundaries: "", goal: "Take it slow" };
 assert.strictEqual(P.formFromCard(partial).notes, "Likes: Chai\nGoal: Take it slow", "only the fields that have something");
 assert.deepStrictEqual(P.personPatch(partial, P.formFromCard(partial), june10), { notes: "Likes: Chai\nGoal: Take it slow", likes: "", goal: "" });
 // A card made in this version has none: nothing is gathered and nothing extra is sent.
-assert.strictEqual(P.formFromCard(aanya).notes, "");
-assert.deepStrictEqual(P.personPatch(aanya, P.formFromCard(aanya), june10), {}, "nothing changed: nothing is sent");
-assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "" }, june10), { timeline: [moment] }, "an emptied birthday is removed");
-assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "09/08" }, june10), {}, "the same birthday typed another way changes nothing");
-assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), name: "  " }, june10), {}, "an empty name is never sent");
-console.log("people: stage chips, form checks, new person body, older fields into Notes, edit patch: 22/22 pass");
+const made = { ...aanya, city: undefined }; // the form in this version never saves a city
+assert.strictEqual(P.formFromCard(made).notes, "");
+assert.deepStrictEqual(P.personPatch(made, P.formFromCard(made), june10), {}, "nothing changed: nothing is sent");
+assert.deepStrictEqual(P.personPatch(made, { ...P.formFromCard(made), birthday: "" }, june10), { timeline: [moment] }, "an emptied birthday is removed");
+assert.deepStrictEqual(P.personPatch(made, { ...P.formFromCard(made), birthday: "09/08" }, june10), {}, "the same birthday typed another way changes nothing");
+assert.deepStrictEqual(P.personPatch(made, { ...P.formFromCard(made), name: "  " }, june10), {}, "an empty name is never sent");
+console.log("people: stage chips, form checks, new person body, older fields into Notes, edit patch: 29/29 pass");
 }
 
 // ---- More tools (5.9, decisions 10 and 11) -------------------------------------------
@@ -737,11 +769,20 @@ assert.deepStrictEqual(
   ["Reading the chat", "Checking what you told me about Aanya", "Looking at both sides", "Putting it into words"],
   "the notes step shows only when notes are sent",
 );
-assert.deepStrictEqual(T.toolStages("first_message", "Aanya"), [], "First message uses the reply flow's own labels");
-for (const id of TOOL_ORDER) {
-  if (TOOLS[id].kind !== "replies") assert.ok(T.toolStages(id).length >= 3, `${id} has status labels`);
-}
-console.log("tools: status labels: 8/8 pass");
+assert.deepStrictEqual(
+  T.toolStages("first_message"),
+  ["Reading what you told me", "Finding a way in", "Writing your opener"],
+  "First message has its own labels on the Writing screen",
+);
+assert.deepStrictEqual(T.toolStages("first_message", "Aanya"), T.toolStages("first_message"), "and no notes step: its first label already says it");
+for (const id of TOOL_ORDER) assert.ok(T.toolStages(id).length >= 3, `${id} has status labels`);
+console.log("tools: status labels: 10/10 pass");
+
+// Headings of the result
+assert.deepStrictEqual(T.resultHeadings("decode"), { read: "Overall read", good: "Good signs" });
+assert.deepStrictEqual(T.resultHeadings("red_flag_check"), { read: "Overall read", good: "Good signs" });
+assert.deepStrictEqual(T.resultHeadings("glow_up_reply"), { read: "What I changed", good: "Why it works better" }, "Improve my text has its own");
+console.log("tools: result headings: 3/3 pass");
 
 // Decode: the drawn result
 const decoded = {

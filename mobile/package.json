@@ -11,7 +11,7 @@
     "ios:device": "expo run:ios --device",
     "android:device": "expo run:android --device",
     "web": "expo start --web",
-    "lint": "expo lint",
+    "lint": "eslint app src",
     "lint:copy": "bash ./scripts/check-dashes.sh",
     "typecheck": "tsc --noEmit",
     "build:dev:ios": "eas build --profile development --platform ios",

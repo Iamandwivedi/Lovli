@@ -72,7 +72,7 @@ export default function RepliesScreen() {
   );
 
   // The status steps through the stages and holds on the last one.
-  const stages = buildGenerationStages(writingFor.personName);
+  const stages = writingFor.stages?.length ? writingFor.stages : buildGenerationStages(writingFor.personName);
   const [stage, setStage] = useState(0);
   useEffect(() => {
     if (status !== "writing") return;

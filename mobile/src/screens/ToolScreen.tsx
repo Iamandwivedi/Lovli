@@ -73,6 +73,7 @@ import {
   decodeView,
   featureViewFor,
   resultActions,
+  resultHeadings,
   savedToolMoment,
   toolInputHint,
   toolInputValid,
@@ -302,6 +303,7 @@ export const ToolScreen: React.FC<{ toolId: ToolId }> = ({ toolId }) => {
         // Nothing is added to anyone's notes from here.
         chatNotes: false,
         language: draft.language,
+        stages: toolStages(toolId),
       },
       onSettled: (result) => {
         if (result === "sent") {
@@ -476,6 +478,7 @@ export const ToolScreen: React.FC<{ toolId: ToolId }> = ({ toolId }) => {
             view={outcome.view}
             setId={outcome.setId}
             repliesFirst={tool.repliesFirst}
+            headings={resultHeadings(toolId)}
             onCopy={onCopy}
             onEditCommitted={onEditCommitted}
             primary={primary}

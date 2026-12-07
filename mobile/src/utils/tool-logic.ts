@@ -73,12 +73,25 @@ export function toolInputHint(toolId: ToolId, s: ToolInputState, blurred: boolea
   return blurred && s.typed.trim().length > 0 && !somethingElse ? GIVE_ME_MORE : null;
 }
 
-/** The status labels while a tool runs. The notes step shows only when notes are sent. */
+/**
+ * The status labels while a tool runs. The notes step shows only when notes
+ * are sent. First message keeps its three labels as they are: its first one
+ * already says "what you told me".
+ */
 export function toolStages(toolId: ToolId, notesFor?: string | null): string[] {
-  const [first, ...rest] = TOOLS[toolId].stages;
+  const tool = TOOLS[toolId];
+  const [first, ...rest] = tool.stages;
   if (!first) return [];
-  return notesFor ? [first, `Checking what you told me about ${notesFor}`, ...rest] : [first, ...rest];
+  return notesFor && tool.kind !== "replies"
+    ? [first, `Checking what you told me about ${notesFor}`, ...rest]
+    : [first, ...rest];
 }
+
+/** The headings of a tool's result. Improve my text has two of its own. */
+export const resultHeadings = (toolId: ToolId): { read: string; good: string } => ({
+  read: TOOLS[toolId].headings?.read ?? "Overall read",
+  good: TOOLS[toolId].headings?.good ?? "Good signs",
+});
 
 /** Red flag check's safety tier: control, coercion, threats, isolation or abuse. */
 export const isSafetyTier = (verdict: string): boolean => /^this is serious/i.test((verdict || "").trim());

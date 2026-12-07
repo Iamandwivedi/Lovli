@@ -25,6 +25,8 @@ type Props = {
   setId: string;
   /** The replies come straight after the headline ("Improve my text"). */
   repliesFirst?: boolean;
+  /** The card's label and the heading for positive points. */
+  headings?: { read: string; good: string };
   onCopy: (text: string, index: number) => void;
   onEditCommitted?: (index: number, original: string, edited: string) => void;
   /** The filled button: "Write me a reply" or "Ask Lovli about this". */
@@ -84,6 +86,7 @@ export const ToolResultView: React.FC<Props> = ({
   view,
   setId,
   repliesFirst = false,
+  headings = { read: "Overall read", good: "Good signs" },
   onCopy,
   onEditCommitted,
   primary,
@@ -111,7 +114,7 @@ export const ToolResultView: React.FC<Props> = ({
   return (
     <View style={styles.root} testID="tool-result">
       <Card padded={false} style={styles.read} testID={cardTestID}>
-        <Text style={styles.readLabel}>Overall read</Text>
+        <Text style={styles.readLabel}>{headings.read}</Text>
         <Text
           style={[styles.headline, { fontFamily: fontFor(view.headline, "bold") }]}
           accessibilityRole="header"
@@ -129,7 +132,7 @@ export const ToolResultView: React.FC<Props> = ({
 
       {repliesFirst ? replies : null}
 
-      <Rows title="Good signs" icon="check" color={colors.positive} items={view.good} testID="tool-good" />
+      <Rows title={headings.good} icon="check" color={colors.positive} items={view.good} testID="tool-good" />
       <Rows
         title="Worth watching"
         icon="alert-triangle"

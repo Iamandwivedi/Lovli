@@ -93,6 +93,8 @@ export type SentInput = {
   personId: string | null;
   chatNotes: boolean;
   language: Language;
+  /** The Writing screen's status labels, when they are not the usual ones. */
+  stages?: readonly string[];
 };
 
 /**
@@ -115,6 +117,13 @@ export type ReplyResultMeta = {
 };
 
 export type GenerationBanner = { kind: BannerFailure; toneHint: string | null };
+
+export type WritingFor = {
+  personName: string | null;
+  languageLabel: string;
+  /** Status labels for this request, when it brought its own (First message). */
+  stages?: readonly string[];
+};
 
 export type DraftSeed = {
   text?: string;
@@ -183,7 +192,7 @@ type ReplyDraftValue = {
   result: Replies | null;
   meta: ReplyResultMeta | null;
   /** The label under the Writing status: who it is for and the language. */
-  writingFor: { personName: string | null; languageLabel: string };
+  writingFor: WritingFor;
   banner: GenerationBanner | null;
   clearBanner: () => void;
   lastCopied: string | null;
@@ -241,7 +250,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [slow, setSlow] = useState(false);
   const [result, setResult] = useState<Replies | null>(null);
   const [meta, setMeta] = useState<ReplyResultMeta | null>(null);
-  const [writingFor, setWritingFor] = useState<{ personName: string | null; languageLabel: string }>({
+  const [writingFor, setWritingFor] = useState<WritingFor>({
     personName: null,
     languageLabel: languageLabel(language),
   });
@@ -411,7 +420,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setStatus("writing");
       setSlow(false);
       setBanner(null);
-      setWritingFor({ personName: card?.nickname ?? null, languageLabel: label });
+      setWritingFor({ personName: card?.nickname ?? null, languageLabel: label, stages: input.stages });
       const slowTimer = setTimeout(() => {
         if (requestRef.current?.id === id) setSlow(true);
       }, SLOW_AFTER_MS);

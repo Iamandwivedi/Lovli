@@ -1,5 +1,5 @@
 // Axios client for the live Lovli backend. Token is injected via interceptor.
-import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { AxiosError, InternalAxiosRequestConfig, create } from "axios";
 import { storage } from "@/src/utils/storage";
 
 // Production API. The fallback matters: a release/EAS build without the env var
@@ -8,7 +8,7 @@ import { storage } from "@/src/utils/storage";
 const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "https://api.lovli.in";
 export const TOKEN_KEY = "lovli_access_token";
 
-export const api = axios.create({
+export const api = create({
   baseURL: `${BASE_URL}/api`,
   timeout: 60000,
 });

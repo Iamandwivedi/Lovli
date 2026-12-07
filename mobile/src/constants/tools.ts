@@ -49,6 +49,8 @@ export type ToolConfig = {
   askLovli?: boolean;
   /** Offers "Save to Aanya's notes" when a person is selected. */
   save: boolean;
+  /** The result's own headings, where the shared ones do not fit. */
+  headings?: { read?: string; good?: string };
   /** The replies are the answer, so they come straight after the headline. */
   repliesFirst?: boolean;
 };
@@ -78,7 +80,7 @@ export const TOOLS: Record<ToolId, ToolConfig> = {
     button: "Write it",
     placeholder: "Paste their profile or tell me about them...",
     kind: "replies",
-    stages: [],
+    stages: ["Reading what you told me", "Finding a way in", "Writing your opener"],
     writeReply: "never",
     save: false,
   },
@@ -126,6 +128,9 @@ export const TOOLS: Record<ToolId, ToolConfig> = {
     writeReply: "never",
     save: false,
     repliesFirst: true,
+    // The headline says what was wrong with the draft, and the positive
+    // points say why the new versions land better.
+    headings: { read: "What I changed", good: "Why it works better" },
   },
   settle_the_fight: {
     id: "settle_the_fight",
