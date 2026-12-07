@@ -1,5 +1,5 @@
 // Auth context — holds session state, token persisted in expo-secure-store.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
 import {
   Bootstrap,
@@ -184,14 +184,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshMe();
   }, [refreshMe]);
 
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      resetAnalytics();
-      setUser(null);
-      setStatus("unauthed");
-    });
-  }, []);
-
   /**
    * Everything that happens after the backend hands us a session, whichever
    * route produced it: persist the JWT, mark the app authed, and restore the
@@ -274,6 +266,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // The cloud copies stay put: signing back in restores them.
   const logout = useCallback(() => clearLocalSession(), [clearLocalSession]);
+
+  // A forced sign out: the server no longer accepts this session (the token
+  // expired or was revoked, or the account is gone). The phone is cleared
+  // exactly as on logout, so the next account to sign in here never inherits
+  // the last one's preferences, notes switches, guesses or conversations.
+  // A 401 that carried no session (a refused sign in) clears nothing.
+  const forcedSignOut = useRef(false);
+  useEffect(() => {
+    setUnauthorizedHandler((hadSession) => {
+      if (!hadSession) {
+        resetAnalytics();
+        setUser(null);
+        setStatus("unauthed");
+        return;
+      }
+      if (forcedSignOut.current) return; // several requests can fail at once
+      forcedSignOut.current = true;
+      clearLocalSession()
+        .catch(() => {})
+        .finally(() => {
+          forcedSignOut.current = false;
+        });
+    });
+  }, [clearLocalSession]);
 
   const deleteAccount = useCallback(async () => {
     try {

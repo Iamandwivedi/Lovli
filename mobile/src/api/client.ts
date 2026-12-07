@@ -40,8 +40,11 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-let onUnauthorized: (() => void) | null = null;
-export const setUnauthorizedHandler = (handler: () => void) => {
+// Called when the server answers 401. `hadSession` says whether the request
+// carried a session at all: true is a forced sign out (expired or revoked
+// token, or the account is gone), false is a refused attempt to get one.
+let onUnauthorized: ((hadSession: boolean) => void) | null = null;
+export const setUnauthorizedHandler = (handler: (hadSession: boolean) => void) => {
   onUnauthorized = handler;
 };
 
@@ -51,9 +54,11 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const url = error.config?.url || "";
     if (status === 401 && !url.includes("/auth/login") && !url.includes("/auth/signup")) {
+      const sent = (error.config?.headers as Record<string, unknown> | undefined)?.Authorization;
+      const hadSession = !!inMemoryToken || !!sent;
       inMemoryToken = null;
       storage.secureRemove(TOKEN_KEY);
-      onUnauthorized?.();
+      onUnauthorized?.(hadSession);
     }
     return Promise.reject(error);
   },

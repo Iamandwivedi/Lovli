@@ -25,6 +25,7 @@ import { ReplyDraftProvider } from "@/src/context/ReplyDraftContext";
 import { ToastProvider } from "@/src/context/ToastContext";
 import { AppLockGate } from "@/src/components/AppLockGate";
 import { initAnalytics, trackScreen } from "@/src/lib/analytics";
+import { sweepImageCache } from "@/src/lib/image-cache";
 import { colors, fonts } from "@/src/theme";
 
 // Keep splash visible until fonts are ready so we never flash unstyled text.
@@ -45,6 +46,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     initAnalytics();
+    // Every launch starts with no screenshot copies in the app cache: a
+    // picked or compressed file left behind by a crash or a force quit is
+    // deleted here ("Screenshots you upload: Not saved by Lovli").
+    sweepImageCache();
   }, []);
 
   useEffect(() => {
