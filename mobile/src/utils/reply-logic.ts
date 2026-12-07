@@ -1,6 +1,7 @@
 // Pure reply-flow logic — dependency-free so scripts/test-pure-logic.js can
 // load it without React Native.
 import type { MemoryCard, Replies, TimelineEntry } from "@/src/api/endpoints";
+import { isToolMomentTitle } from "@/src/constants/tools";
 
 /** Folds situation chip + note + tone hint into the single `user_note` field. */
 export function buildUserNote(
@@ -302,11 +303,14 @@ export function stageLine(card: Pick<MemoryCard, "relationship_stage" | "stage" 
 /** The title of the timeline entry that "Save this to notes" writes. */
 export const SENT_REPLY_TITLE = "You sent a reply";
 
-/** The pick up card's second line: the latest past moment, else the stage. */
+/**
+ * The pick up card's second line: the latest past moment, else the stage.
+ * A saved reply and a result saved from a tool are not conversations.
+ */
 export function lastConversationLine(card: MemoryCard): string {
   const past = [...(card.timeline || [])]
     .reverse()
-    .find((e) => !e.upcoming && !!e.title && e.title !== SENT_REPLY_TITLE);
+    .find((e) => !e.upcoming && !!e.title && e.title !== SENT_REPLY_TITLE && !isToolMomentTitle(e.title));
   if (past) return `Last conversation: ${past.title}`;
   return stageLine(card);
 }

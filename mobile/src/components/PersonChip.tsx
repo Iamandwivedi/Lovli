@@ -6,8 +6,8 @@
 // beside it in 12.5 secondary text. With nobody selected it shows a user icon
 // circle and "No one in particular".
 //
-// PersonChip is the older selectable chip, still used by the tool screens
-// until they are rebuilt.
+// PersonChip is the older selectable chip. The tool screens were its last
+// users and were rebuilt in Phase 6, so it goes in the Phase 8 clean up.
 import React from "react";
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Avatar } from "@/src/components/Avatar";

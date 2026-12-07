@@ -34,7 +34,6 @@ import {
   pickIndex,
   remainingReplies,
   replyContextLine,
-  replyToneLabel,
   safeInsight,
 } from "@/src/utils/reply-logic";
 import { storage } from "@/src/utils/storage";

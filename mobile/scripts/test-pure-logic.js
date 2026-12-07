@@ -292,6 +292,11 @@ assert.strictEqual(
   "a saved reply is not a conversation title",
 );
 assert.strictEqual(R.lastConversationLine(person({ timeline: [] })), "Talking stage", "no timeline: the stage line");
+assert.strictEqual(
+  R.lastConversationLine(person({ timeline: [{ title: "Saturday chai" }, { title: "Decode the chat" }, { title: "Red flag check saved" }] })),
+  "Last conversation: Saturday chai",
+  "a result saved from a tool is not a conversation",
+);
 const people = [
   { id: "a", nickname: "A", created_at: "2026-01-01" },
   { id: "b", nickname: "B", created_at: "2026-03-01" },
@@ -310,7 +315,7 @@ assert.strictEqual(top({ hasRecentPerson: false }), "chips");
 assert.strictEqual(top({ personDismissed: true }), "chips");
 assert.strictEqual(top({ hasInput: true, situationSelected: true }), "chips", "a selected chip stays visible");
 assert.strictEqual(top({ hasRealReply: false, situationSelected: true }), "chips");
-console.log("no pronoun, stage line, pick up line, recent person, top block: 19/19 pass");
+console.log("no pronoun, stage line, pick up line, recent person, top block: 20/20 pass");
 
 // Pending guesses: on the phone only, at most 3 per person, dropped after 14 days.
 const nowG = new Date("2026-12-07T10:00:00Z");
@@ -637,4 +642,217 @@ assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday
 assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "09/08" }, june10), {}, "the same birthday typed another way changes nothing");
 assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), name: "  " }, june10), {}, "an empty name is never sent");
 console.log("people: stage chips, form checks, new person body, older fields into Notes, edit patch: 22/22 pass");
+}
+
+// ---- More tools (5.9, decisions 10 and 11) -------------------------------------------
+{
+const T = loadTs("src/utils/tool-logic.ts");
+const { TOOLS, TOOL_ORDER, isToolId, toolHref } = loadTs("src/constants/tools.ts");
+const RL = loadTs("src/utils/reply-logic.ts");
+
+// The six tools, in the order drawn, with the copy from the spec.
+const drawn = [
+  // [id, title, line, intro, button, placeholder, icon]
+  ["decode", "Decode the chat", "Understand the conversation.", "Show me the chat and I'll tell you what I see in it.", "Decode it", null, "search"],
+  ["first_message", "First message", "Start with confidence.", "Tell me about them and I'll help you start.", "Write it", "Paste their profile or tell me about them...", "pen-line"],
+  ["red_flag_check", "Red flag check", "Spot unhealthy patterns.", "Tell me what happened and I'll tell you what I see.", "Check it", "Paste the chat or tell me what happened...", "flag"],
+  ["what_should_i_do", "Plan a date", "Make your next move.", "Tell me where things are and I'll help you plan the next step.", "Plan it", "Paste the chat or tell me where things are...", "calendar"],
+  ["glow_up_reply", "Improve my text", "Make your draft sound better.", "Paste your draft. I'll keep your voice and make it land better.", "Improve it", "Paste the text you want to send...", "pencil"],
+  ["settle_the_fight", "Resolve a conflict", "Find the right words.", "Show me what happened and I'll help you find the words.", "Help me fix it", "Paste the chat or tell me what happened...", "handshake"],
+];
+assert.deepStrictEqual([...TOOL_ORDER], drawn.map((d) => d[0]), "six tools, in the order drawn");
+for (const [id, title, line, intro, button, placeholder, icon] of drawn) {
+  const tool = TOOLS[id];
+  assert.deepStrictEqual(
+    [tool.id, tool.title, tool.line, tool.intro, tool.button, tool.placeholder, tool.icon],
+    [id, title, line, intro, button, placeholder, icon],
+    `the copy for ${title}`,
+  );
+  assert.ok(!/[–—\u{1F6A9}]| - /u.test([title, line, intro, button, placeholder || "", ...tool.stages].join(" ")), `${title}: no dashes, no flag emoji`);
+}
+assert.strictEqual(toolHref("decode"), "/decode");
+assert.strictEqual(toolHref("glow_up_reply"), "/feature/glow_up_reply", "the link from Reply home still works");
+assert.ok(isToolId("first_message"));
+for (const gone of ["the_other_side", "fair_verdict", "breakup_clarity", "", undefined, "toString"]) {
+  assert.ok(!isToolId(gone), `${String(gone)} is not a tool`);
+}
+console.log(`tools: the six tools and their copy: ${1 + drawn.length * 2 + 3 + 6}/${1 + drawn.length * 2 + 3 + 6} pass`);
+
+// What gets sent
+const them = { text: "haha nice\ndekhte hain, thoda busy hoon", speaker: "them" };
+const me = { text: "so... Saturday?", speaker: "me" };
+assert.strictEqual(T.toolChatText("  She went quiet after this  ", []), "She went quiet after this", "typed text alone is the chat");
+assert.strictEqual(
+  T.toolChatText("she seems off", [them, me]),
+  "Them: haha nice\nThem: dekhte hain, thoda busy hoon\nMe: so... Saturday?\n\nNote from me: she seems off",
+  "pasted blocks are the chat and what was typed is a note about it",
+);
+assert.strictEqual(T.toolChatText("", [me]), "Me: so... Saturday?");
+assert.deepStrictEqual(T.toolRequest("decode", { typed: "hi there", quotes: [] }), { manual_text: "hi there" });
+assert.deepStrictEqual(T.toolRequest("red_flag_check", { typed: "", quotes: [them] }), { manual_text: "Them: haha nice\nThem: dekhte hain, thoda busy hoon" });
+assert.deepStrictEqual(
+  T.toolRequest("what_should_i_do", { typed: "Two weeks of texting", quotes: [] }),
+  { manual_text: "Two weeks of texting", text_secondary: "Plan a date" },
+  "Plan a date sends the goal with what was typed",
+);
+assert.deepStrictEqual(
+  T.toolRequest("glow_up_reply", { typed: "wanna get chai??", quotes: [] }),
+  { draft_text: "wanna get chai??" },
+  "Improve my text: what was typed is the draft",
+);
+assert.deepStrictEqual(
+  T.toolRequest("glow_up_reply", { typed: "or coffee", quotes: [me, them] }),
+  { draft_text: "so... Saturday?\nor coffee", manual_text: "Them: haha nice\nThem: dekhte hain, thoda busy hoon" },
+  "my pasted text joins the draft, their message is the chat it answers",
+);
+assert.strictEqual(RL.buildUserNote(T.FIRST_MESSAGE_SITUATION, ""), "Situation: first message to someone new.", "decision 10, word for word");
+console.log("tools: what gets sent: 9/9 pass");
+
+// When the main button is on, and what the composer says
+const st = (typed, quotes = [], shotCount = 0) => ({ typed, quotes, shotCount });
+assert.strictEqual(T.toolInputValid("decode", st("")), false);
+assert.strictEqual(T.toolInputValid("decode", st("hi")), false, "fewer than three characters");
+assert.strictEqual(T.toolInputValid("decode", st("h e y")), true);
+assert.strictEqual(T.toolInputValid("decode", st("", [], 1)), true, "a screenshot is enough");
+assert.strictEqual(T.toolInputValid("settle_the_fight", st("", [them])), true, "a pasted block is enough");
+assert.strictEqual(T.toolInputValid("glow_up_reply", st("", [], 1)), false, "a screenshot is not a draft");
+assert.strictEqual(T.toolInputValid("glow_up_reply", st("", [them])), false, "their message is not a draft");
+assert.strictEqual(T.toolInputValid("glow_up_reply", st("", [me])), true, "my pasted text is the draft");
+assert.strictEqual(T.toolInputValid("glow_up_reply", st("chai?")), true);
+assert.strictEqual(T.toolInputHint("decode", st("hi"), false), null, "nothing is said while typing");
+assert.strictEqual(T.toolInputHint("decode", st("hi"), true), T.GIVE_ME_MORE);
+assert.strictEqual(T.toolInputHint("decode", st(""), true), null, "an empty field is not an error");
+assert.strictEqual(T.toolInputHint("decode", st("hey there"), true), null);
+assert.strictEqual(T.toolInputHint("glow_up_reply", st("", [], 1), false), T.NEED_OWN_TEXT, "said at once: the button would stay off with no reason");
+assert.strictEqual(T.toolInputHint("glow_up_reply", st("", [them]), false), T.NEED_OWN_TEXT);
+assert.strictEqual(T.toolInputHint("glow_up_reply", st("ok"), false), null);
+assert.strictEqual(T.toolInputHint("glow_up_reply", st("ok"), true), T.NEED_OWN_TEXT);
+assert.strictEqual(T.toolInputHint("glow_up_reply", st("okay then"), true), null);
+console.log("tools: input checks: 18/18 pass");
+
+// Status labels while it runs
+assert.deepStrictEqual(T.toolStages("decode"), ["Reading the chat", "Looking at both sides", "Putting it into words"]);
+assert.deepStrictEqual(
+  T.toolStages("decode", "Aanya"),
+  ["Reading the chat", "Checking what you told me about Aanya", "Looking at both sides", "Putting it into words"],
+  "the notes step shows only when notes are sent",
+);
+assert.deepStrictEqual(T.toolStages("first_message", "Aanya"), [], "First message uses the reply flow's own labels");
+for (const id of TOOL_ORDER) {
+  if (TOOLS[id].kind !== "replies") assert.ok(T.toolStages(id).length >= 3, `${id} has status labels`);
+}
+console.log("tools: status labels: 8/8 pass");
+
+// Decode: the drawn result
+const decoded = {
+  vibe_label: "Mixed signals",
+  vibe_headline: " Mixed, leaning open. ",
+  positive_signs: ["She didn't say no.", " ", "She gave a reason."],
+  watch_outs: ["No counter-plan yet."],
+  whats_really_going_on: "She is busy and unsure.",
+  next_move: { wingman: "Make it easy to say yes.", likely_outcome: "She will probably pick a day." },
+};
+const dv = T.decodeView(decoded, "Aanya");
+assert.deepStrictEqual(dv, {
+  headline: "Mixed, leaning open.",
+  meter: 1,
+  caption: "Based on this chat only. I can't know what Aanya is thinking.",
+  good: ["She didn't say no.", "She gave a reason."],
+  watch: ["No counter-plan yet."],
+  also: [],
+  next: ["Make it easy to say yes."],
+  replies: [],
+});
+assert.ok(!JSON.stringify(dv).includes("busy and unsure") && !JSON.stringify(dv).includes("pick a day"), "the two undrawn fields are left out");
+assert.strictEqual(T.decodeView(decoded, null).caption, "Based on this chat only. I can't know what they're thinking.", "nobody selected");
+assert.strictEqual(T.decodeView(decoded, "  ").caption, "Based on this chat only. I can't know what they're thinking.");
+assert.ok(!/\b(she|her|he|him|his)\b/i.test(T.toolCaption("Aanya")), "the name, never a pronoun");
+assert.deepStrictEqual(
+  ["Not into it", "Mixed signals", "Leaning interested", "72%"].map((label) => T.decodeView({ ...decoded, vibe_label: label }).meter),
+  [0, 1, 2, null],
+  "three segments, and no meter for anything else",
+);
+assert.deepStrictEqual([...T.METER_LABELS], ["Not much", "Mixed", "Interested"]);
+assert.deepStrictEqual(
+  T.decodeView({ vibe_label: "Mixed signals", vibe_headline: "Hard to say." }, "Aanya"),
+  { headline: "Hard to say.", meter: 1, caption: T.toolCaption("Aanya"), good: [], watch: [], also: [], next: [], replies: [] },
+  "missing lists do not break it",
+);
+console.log("tools: decode result: 8/8 pass");
+
+// The four feature tools
+const feature = {
+  generation_id: "g1",
+  feature_id: "settle_the_fight",
+  verdict: "It was about feeling ignored.",
+  points: [
+    { text: "You wanted a heads up", tone: "warning" },
+    { text: "Both of you came back", tone: "positive" },
+    { text: "It started over a late reply", tone: "neutral" },
+    { text: "Something untagged", tone: "odd" },
+    { text: "  ", tone: "positive" },
+  ],
+  actions: ["Name the feeling first.", "Offer one small fix."],
+  replies: ["I got sharp earlier, sorry. Can we start over?"],
+};
+assert.deepStrictEqual(T.featureView(feature), {
+  headline: "It was about feeling ignored.",
+  meter: null,
+  caption: null,
+  good: ["Both of you came back"],
+  watch: ["You wanted a heads up"],
+  also: ["It started over a late reply", "Something untagged"],
+  next: ["Name the feeling first.", "Offer one small fix."],
+  replies: ["I got sharp earlier, sorry. Can we start over?"],
+});
+assert.deepStrictEqual(
+  T.featureView({ verdict: "Fine." }),
+  { headline: "Fine.", meter: null, caption: null, good: [], watch: [], also: [], next: [], replies: [] },
+);
+const noReplies = { replies: [] };
+const oneReply = { replies: ["x"] };
+assert.deepStrictEqual(T.resultActions("decode", noReplies, true), { writeReply: true, askLovli: false, save: true });
+assert.deepStrictEqual(T.resultActions("decode", noReplies, false), { writeReply: true, askLovli: false, save: false }, "save needs a person");
+assert.deepStrictEqual(T.resultActions("what_should_i_do", noReplies, true), { writeReply: true, askLovli: false, save: true });
+assert.deepStrictEqual(T.resultActions("what_should_i_do", oneReply, true), { writeReply: false, askLovli: false, save: true }, "a reply is already there");
+assert.deepStrictEqual(T.resultActions("settle_the_fight", oneReply, false), { writeReply: false, askLovli: false, save: false });
+assert.deepStrictEqual(T.resultActions("glow_up_reply", oneReply, true), { writeReply: false, askLovli: false, save: false }, "the replies are the answer");
+assert.deepStrictEqual(T.resultActions("red_flag_check", noReplies, true), { writeReply: false, askLovli: true, save: true }, "never a reply button on a red flag check");
+console.log("tools: feature result and its buttons: 9/9 pass");
+
+// Red flag check: the safety behaviour is unchanged
+assert.deepStrictEqual(T.RED_FLAG_VERDICTS.map(T.isSafetyTier), [false, false, false, true], "four tiers, one of them the safety tier");
+assert.strictEqual(T.isSafetyTier("  this is serious, please don't brush it off."), true);
+assert.strictEqual(T.isSafetyTier(""), false);
+const flag = (verdict) => ({ verdict, points: [{ text: "They checked your phone.", tone: "warning" }, { text: "They said sorry.", tone: "positive" }, { text: "Third.", tone: "neutral" }] });
+assert.strictEqual(
+  T.askAboutRedFlag(flag("Mild, but fixable.")),
+  'I just used "Red flag check". Your take was: "Mild, but fixable." They checked your phone. They said sorry. Is this actually a big deal, or am I overthinking it?',
+);
+assert.ok(
+  T.askAboutRedFlag({ verdict: "Mild, but fixable.", points: [{ text: "No full stop here", tone: "warning" }, { text: "Nor here", tone: "neutral" }] })
+    .includes("No full stop here. Nor here. Is this"),
+  "points read as sentences",
+);
+// The safety tier: nothing is headed "Good signs".
+const serious = flag("This is serious, please don't brush it off.");
+assert.deepStrictEqual(T.featureViewFor("red_flag_check", serious).good, [], "no Good signs heading in the safety tier");
+assert.deepStrictEqual(T.featureViewFor("red_flag_check", serious).watch, ["They checked your phone."]);
+assert.deepStrictEqual(T.featureViewFor("red_flag_check", serious).also, ["They said sorry.", "Third."], "the point still shows, under a plain heading");
+assert.deepStrictEqual(T.featureViewFor("red_flag_check", flag("Mild, but fixable.")).good, ["They said sorry."], "the other tiers are unchanged");
+assert.deepStrictEqual(T.featureViewFor("settle_the_fight", serious).good, ["They said sorry."], "and so are the other tools");
+const severe = T.askAboutRedFlag(flag("This is serious, please don't brush it off."));
+assert.ok(severe.endsWith("Help me think through what to do next. I want to handle this safely."), "the safety tier asks how to handle it safely");
+assert.ok(!/overthinking|big deal/i.test(severe), "and never invites the user to play it down");
+assert.strictEqual(T.askAboutRedFlag({ verdict: "All clear, no red flags." }), 'I just used "Red flag check". Your take was: "All clear, no red flags." Is this actually a big deal, or am I overthinking it?');
+console.log("tools: red flag tiers, the safety tier layout and the Ask Lovli handoff: 13/13 pass");
+
+// Saving to a person's notes
+assert.deepStrictEqual(
+  T.savedToolMoment("decode", " Mixed, leaning open. ", "7 Dec", "2026-12-07"),
+  { title: "Decode the chat", date_label: "7 Dec", date: "2026-12-07", detail: "Mixed, leaning open.", upcoming: false },
+);
+assert.strictEqual(T.savedToolMoment("what_should_i_do", "", "7 Dec", "2026-12-07").title, "Plan a date");
+assert.strictEqual(T.savedToolMoment("what_should_i_do", "", "7 Dec", "2026-12-07").detail, null);
+console.log("tools: saved moment: 3/3 pass");
 }

@@ -39,13 +39,13 @@ import {
   platformLabelToValue,
   platformValueToLabel,
 } from "@/src/api/endpoints";
-import type { ComposerQuote, ComposerShot, ComposerShotStatus } from "@/src/components/Composer";
+import type { ComposerQuote, ComposerShot } from "@/src/components/Composer";
 import { GOAL_KEY } from "@/src/config/storage-keys";
 import { DEFAULT_LANGUAGE, languageLabel } from "@/src/constants/languages";
 import { useAuth } from "@/src/context/AuthContext";
 import { track } from "@/src/lib/analytics";
-import { deleteCachedImage, sweepImageCache } from "@/src/lib/image-cache";
-import { UploadImage, prepareShot } from "@/src/lib/image-compress";
+import { DraftShot, ShotProblem, deleteShotFiles, useDraftInput } from "@/src/hooks/useDraftInput";
+import { sweepImageCache } from "@/src/lib/image-cache";
 import {
   DEFAULT_NOTES_PREFS,
   NotesPrefs,
@@ -64,6 +64,7 @@ import {
 import { DEFAULT_PREFS, readLocalPrefs } from "@/src/lib/user-prefs";
 import {
   BannerFailure,
+  GenerationFailure,
   STAGE_MS,
   buildReplyInput,
   classifyGenerationError,
@@ -81,21 +82,10 @@ export const SLOW_AFTER_MS = 10_000;
 /** When to read the count again after a request whose fate is unknown. */
 const USAGE_SETTLE_MS = [5_000, 20_000, 60_000];
 
-export type DraftShot = {
-  id: string;
-  status: ComposerShotStatus;
-  /** What the composer draws. */
-  previewUri: string;
-  /** The picked image. Kept only until it is compressed, or to try again. */
-  asset: ImagePickerAsset | null;
-  /** The compressed file that gets sent. */
-  upload: UploadImage | null;
-};
+export type { DraftShot, ShotProblem };
 
-/** Why the last attach did not work: shown as a banner inside the composer. */
-export type ShotProblem = "unsupported" | null;
-
-type SentInput = {
+/** Everything one generation is made from. */
+export type SentInput = {
   text: string;
   quotes: ComposerQuote[];
   shot: DraftShot | null;
@@ -103,6 +93,17 @@ type SentInput = {
   personId: string | null;
   chatNotes: boolean;
   language: Language;
+};
+
+/**
+ * For a screen that sends its own input through the reply request ("First
+ * message", 5.9). The composer on Reply home is left alone. `onSettled` says
+ * how it ended: "sent" means the replies are on their way to the screen and
+ * the screenshot file now belongs to this context. A cancel settles nothing.
+ */
+export type GenerateOptions = {
+  input?: SentInput;
+  onSettled?: (outcome: "sent" | GenerationFailure) => void;
 };
 
 export type ReplyResultMeta = {
@@ -114,6 +115,14 @@ export type ReplyResultMeta = {
 };
 
 export type GenerationBanner = { kind: BannerFailure; toneHint: string | null };
+
+export type DraftSeed = {
+  text?: string;
+  quotes?: ComposerQuote[];
+  shot?: DraftShot | null;
+  personId?: string | null;
+  situation?: string | null;
+};
 
 export type ReplyStatus = "idle" | "writing" | "done";
 
@@ -143,8 +152,11 @@ type ReplyDraftValue = {
   setLanguage: (language: Language) => void;
   situation: string | null;
   setSituation: (situation: string | null) => void;
-  /** Start a draft from somewhere else ("Write me a reply", "Get a reply"). */
-  seedDraft: (seed: { text?: string; personId?: string | null; situation?: string | null }) => void;
+  /**
+   * Start a draft from somewhere else ("Write me a reply", "Get a reply").
+   * A screenshot handed over here becomes this draft's to look after.
+   */
+  seedDraft: (seed: DraftSeed) => void;
 
   // ---- What the reply flow reads ----
   people: MemoryCard[];
@@ -176,7 +188,7 @@ type ReplyDraftValue = {
   clearBanner: () => void;
   lastCopied: string | null;
   setLastCopied: (text: string | null) => void;
-  generate: (toneHint?: string | null) => void;
+  generate: (toneHint?: string | null, options?: GenerateOptions) => void;
   cancel: () => void;
   /** The replies were closed: forget them and delete the screenshot file. */
   dismissResult: () => void;
@@ -187,8 +199,6 @@ type ReplyDraftValue = {
 
 const ReplyDraftContext = createContext<ReplyDraftValue | null>(null);
 
-let idCounter = 0;
-const newId = (prefix: string) => `${prefix}-${Date.now()}-${++idCounter}`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -197,10 +207,13 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   userRef.current = user;
 
   // ---- Draft ----
-  const [text, setText] = useState("");
-  const [quotes, setQuotes] = useState<ComposerQuote[]>([]);
-  const [shot, setShot] = useState<DraftShot | null>(null);
-  const [shotProblem, setShotProblem] = useState<ShotProblem>(null);
+  // The text, the pasted blocks and the screenshot: the same machinery every
+  // tool's composer runs on.
+  const {
+    text, setText, quotes, setQuotes, addQuote, toggleQuote, removeQuote,
+    shot, setShot, shotRef, shots, shotProblem, setShotProblem,
+    attachImage, retryShot, removeShot,
+  } = useDraftInput();
   const [personId, setPersonId] = useState<string | null>(null);
   const [personDismissed, setPersonDismissed] = useState(false);
   const [chatNotes, setChatNotes] = useState(false);
@@ -241,8 +254,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const sentRef = useRef<SentInput | null>(null);
   const resultRef = useRef<Replies | null>(null);
   resultRef.current = result;
-  const shotRef = useRef<DraftShot | null>(null);
-  shotRef.current = shot;
 
   // The latest draft and settings, for the async request code.
   const latest = useRef({ text, quotes, shot, situation, personId, chatNotes, language, people, notesPrefs, vibe, goal });
@@ -308,91 +319,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ]);
   }, [refreshUsage]);
 
-  // ---- Screenshot files ----
-  const deleteShotFiles = useCallback((target: DraftShot | null) => {
-    if (!target) return;
-    deleteCachedImage(target.upload?.uri);
-    deleteCachedImage(target.asset?.uri);
-  }, []);
-
-  const runPrepare = useCallback(
-    async (id: string, asset: ImagePickerAsset) => {
-      const prepared = await prepareShot(asset);
-      // Cancelled, removed or replaced while it was being compressed.
-      if (shotRef.current?.id !== id) {
-        if (prepared.ok) deleteCachedImage(prepared.upload.uri);
-        return;
-      }
-      if (prepared.ok) {
-        setShot({ id, status: "added", previewUri: prepared.upload.uri, asset: null, upload: prepared.upload });
-      } else if (prepared.reason === "unsupported") {
-        deleteCachedImage(asset.uri);
-        setShot(null);
-        setShotProblem("unsupported");
-      } else {
-        setShot({ id, status: "failed", previewUri: asset.uri, asset, upload: null });
-      }
-    },
-    [],
-  );
-
-  const attachImage = useCallback(
-    (asset: ImagePickerAsset) => {
-      deleteShotFiles(shotRef.current); // one screenshot for now: a new one replaces it
-      const id = newId("shot");
-      const next: DraftShot = { id, status: "uploading", previewUri: asset.uri, asset, upload: null };
-      shotRef.current = next;
-      setShot(next);
-      setShotProblem(null);
-      runPrepare(id, asset);
-    },
-    [deleteShotFiles, runPrepare],
-  );
-
-  const retryShot = useCallback(
-    (id: string) => {
-      const current = shotRef.current;
-      if (!current || current.id !== id) return;
-      if (current.asset) {
-        const next: DraftShot = { ...current, status: "uploading" };
-        shotRef.current = next;
-        setShot(next);
-        runPrepare(id, current.asset);
-      } else if (current.upload) {
-        // The server refused it (413). The file is unchanged, so this only
-        // clears the failed state and lets the user send again or remove it.
-        setShot({ ...current, status: "added" });
-      }
-    },
-    [runPrepare],
-  );
-
-  const removeShot = useCallback(
-    (id: string) => {
-      const current = shotRef.current;
-      if (!current || current.id !== id) return;
-      deleteShotFiles(current);
-      shotRef.current = null;
-      setShot(null);
-    },
-    [deleteShotFiles],
-  );
-
-  // ---- Pasted blocks ----
-  const addQuote = useCallback((pasted: string) => {
-    const clean = pasted.trim();
-    if (!clean) return;
-    setQuotes((current) => [...current, { id: newId("quote"), text: clean, speaker: "them" }]);
-  }, []);
-  const toggleQuote = useCallback((id: string) => {
-    setQuotes((current) =>
-      current.map((q) => (q.id === id ? { ...q, speaker: q.speaker === "them" ? "me" : "them" } : q)),
-    );
-  }, []);
-  const removeQuote = useCallback((id: string) => {
-    setQuotes((current) => current.filter((q) => q.id !== id));
-  }, []);
-
   // ---- Person and the per chat notes switch ----
   const selectPerson = useCallback((id: string) => {
     setPersonId(id);
@@ -430,13 +356,21 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const seedDraft = useCallback(
-    (seed: { text?: string; personId?: string | null; situation?: string | null }) => {
+    (seed: DraftSeed) => {
       if (typeof seed.text === "string") setText(seed.text);
+      if (seed.quotes) setQuotes(seed.quotes);
+      if (seed.shot !== undefined) {
+        // One screenshot at a time: the one that was here makes way.
+        if (shotRef.current?.id !== seed.shot?.id) deleteShotFiles(shotRef.current);
+        shotRef.current = seed.shot;
+        setShot(seed.shot);
+        setShotProblem(null);
+      }
       if (seed.personId) selectPerson(seed.personId);
       if (seed.situation !== undefined) setSituation(seed.situation);
       setBanner(null);
     },
-    [selectPerson],
+    [selectPerson, setQuotes, setShot, setShotProblem, setText, shotRef],
   );
 
   const openLimit = useCallback(() => {
@@ -447,15 +381,17 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // ---- The request ----
   const generate = useCallback(
-    (toneHint?: string | null) => {
+    (toneHint?: string | null, options?: GenerateOptions) => {
       if (requestRef.current) return; // one request at a time
       const now = latest.current;
       // On Your replies, "Regenerate" and the tone chips send the same input again.
       const regenerating = !!resultRef.current && !!sentRef.current;
+      // Another screen's own input ("First message"): Reply home's composer is not touched.
+      const fromHome = !options?.input;
       const input: SentInput =
         regenerating && sentRef.current
           ? sentRef.current
-          : {
+          : options?.input ?? {
               text: now.text,
               quotes: now.quotes,
               shot: now.shot,
@@ -532,14 +468,16 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           recordRealReply(input.personId).then(setLocal).catch(() => {});
 
           if (!regenerating) {
-            // The draft is used up: the composer empties, the person stays.
             sentRef.current = input;
-            shotRef.current = null;
-            setText("");
-            setQuotes([]);
-            setShot(null);
-            setShotProblem(null);
-            setSituation(null);
+            if (fromHome) {
+              // The draft is used up: the composer empties, the person stays.
+              shotRef.current = null;
+              setText("");
+              setQuotes([]);
+              setShot(null);
+              setShotProblem(null);
+              setSituation(null);
+            }
           }
           setMeta({
             personId: input.personId,
@@ -550,6 +488,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           setLastCopied(null);
           setResult(data);
           setStatus("done");
+          options?.onSettled?.("sent");
         } catch (err) {
           if (!stillMine()) return; // cancelled: no banner
           const kind = classifyGenerationError(err);
@@ -559,7 +498,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             openLimit();
             refreshUsage();
           } else if (kind === "too_large") {
-            if (!regenerating && shotRef.current) setShot({ ...shotRef.current, status: "failed" });
+            if (!regenerating && fromHome && shotRef.current) setShot({ ...shotRef.current, status: "failed" });
           } else {
             setBanner({ kind, toneHint: toneHint ?? null });
             // The count after a timeout or a dropped connection is read from
@@ -567,6 +506,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             if (kind === "timeout" || kind === "network") refreshUsageUntilSettled();
           }
           setStatus(resultRef.current ? "done" : "idle");
+          options?.onSettled?.(kind);
         } finally {
           clearTimeout(slowTimer);
           if (stillMine()) {
@@ -576,7 +516,10 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       })();
     },
-    [openLimit, refreshUsage, refreshUsageUntilSettled, updateUser],
+    [
+      openLimit, refreshUsage, refreshUsageUntilSettled, updateUser,
+      setQuotes, setShot, setShotProblem, setText, shotRef,
+    ],
   );
 
   const cancel = useCallback(() => {
@@ -591,7 +534,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const keepWaiting = useCallback(() => setSlow(false), []);
   const clearBanner = useCallback(() => setBanner(null), []);
-  const clearShotProblem = useCallback(() => setShotProblem(null), []);
+  const clearShotProblem = useCallback(() => setShotProblem(null), [setShotProblem]);
 
   const dismissResult = useCallback(() => {
     const sent = sentRef.current;
@@ -607,7 +550,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setMeta(null);
     setLastCopied(null);
     setStatus(requestRef.current ? "writing" : "idle");
-  }, [deleteShotFiles]);
+  }, []);
 
   const forgetPeople = useCallback(() => {
     setPeople([]);
@@ -649,7 +592,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setLastCopied(null);
     setLimitOpen(false);
     sweepImageCache();
-  }, [deleteShotFiles]);
+  }, [setQuotes, setShot, setShotProblem, setText, shotRef]);
 
   const userId = user?.id ?? null;
   useEffect(() => {
@@ -669,11 +612,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
-
-  const shots = useMemo<ComposerShot[]>(
-    () => (shot ? [{ id: shot.id, uri: shot.previewUri, status: shot.status }] : []),
-    [shot],
-  );
 
   const hasRealReply =
     local.has_real_reply || usage.daily_generation_count > 0 || (user?.daily_generation_count ?? 0) > 0;
@@ -734,7 +672,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       closeLimit,
     }),
     [
-      text, quotes, addQuote, toggleQuote, removeQuote, shots, shotProblem, clearShotProblem,
+      text, setText, quotes, addQuote, toggleQuote, removeQuote, shots, shotProblem, clearShotProblem,
       attachImage, retryShot, removeShot, personId, person, personDismissed, selectPerson,
       selectNoOne, chatNotes, language, setLanguage, situation, seedDraft, people, usage, usageReady,
       notesPrefs, updateNotesPrefs, hasRealReply, local.last_person_id, local.last_used,

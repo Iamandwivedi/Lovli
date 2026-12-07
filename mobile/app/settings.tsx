@@ -12,10 +12,7 @@ import { Screen } from "@/src/components/Screen";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
-import {
-  Language, Vibe, getTimezone, listMemoryCards, deleteMemoryCard, deleteAllGenerations,
-  deleteLearnedMemory, deleteAskThread, patchSettings,
-} from "@/src/api/endpoints";
+import { Language, Vibe, getTimezone, patchSettings } from "@/src/api/endpoints";
 import { flags } from "@/src/config/flags";
 import { haptic } from "@/src/lib/haptics";
 import { applyAppSwitcherProtection } from "@/src/lib/screen-privacy";
@@ -23,7 +20,7 @@ import { savePrefs as persistPrefs } from "@/src/lib/user-prefs";
 import { deleteAllSavedData } from "@/src/lib/delete-data";
 import { storage } from "@/src/utils/storage";
 import { ensureNotifPermission, resyncNotificationsFromStorage } from "@/src/utils/notifications";
-import { ASK_PENDING_KEY, ASK_THREAD_KEY, PREFS_KEY } from "@/src/config/storage-keys";
+import { PREFS_KEY } from "@/src/config/storage-keys";
 import { colors, radii, typography } from "@/src/theme";
 
 const LANGUAGES: Language[] = ["English", "Hinglish", "Hindi + English mixed"];
