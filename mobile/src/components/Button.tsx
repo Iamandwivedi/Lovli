@@ -25,7 +25,7 @@ import { Icon, IconName } from "@/src/components/Icon";
 import { LoadingDots } from "@/src/components/LoadingDots";
 import { useFocusRing } from "@/src/components/focus";
 import { haptic } from "@/src/lib/haptics";
-import { colors, motion, radius, textStyles } from "@/src/theme";
+import { colors, motion, radius, textScaleCap, textStyles } from "@/src/theme";
 
 export type ButtonVariant =
   | "primary"
@@ -196,7 +196,7 @@ export const Button: React.FC<ButtonProps> = ({
         <View style={styles.content}>
           <LoadingDots color={filled ? colors.onBrand : colors.brand} />
           {loadingLabel ? (
-            <Text style={[LABEL[size], { color: labelColor }]} numberOfLines={1}>
+            <Text maxFontSizeMultiplier={textScaleCap.control} style={[LABEL[size], { color: labelColor }]} numberOfLines={1}>
               {loadingLabel}
             </Text>
           ) : null}
@@ -204,7 +204,7 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         <View style={styles.content}>
           {renderIcon(iconLeft)}
-          <Text style={[LABEL[size], styles.label, { color: labelColor }]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={textScaleCap.control} style={[LABEL[size], styles.label, { color: labelColor }]} numberOfLines={1}>
             {label}
           </Text>
           {renderIcon(iconRight)}
@@ -224,6 +224,8 @@ const styles = StyleSheet.create({
   padding: { paddingHorizontal: 22 },
   textPadding: { paddingHorizontal: 8 },
   fill: { ...StyleSheet.absoluteFillObject },
-  content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  // maxWidth keeps the row inside the button, so a label that is too long
+  // shrinks and ends in an ellipsis instead of spilling past both edges.
+  content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" },
   label: { flexShrink: 1 },
 });

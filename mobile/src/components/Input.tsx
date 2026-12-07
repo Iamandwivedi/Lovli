@@ -13,7 +13,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { Icon } from "@/src/components/Icon";
-import { colors, fontFor, fonts, radius, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, radius, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = TextInputProps & {
   label?: string;
@@ -60,6 +60,7 @@ export const Input = forwardRef<TextInput, Props>(function Input(
         </Text>
       ) : null}
       <TextInput
+        maxFontSizeMultiplier={textScaleCap.control}
         ref={ref}
         placeholderTextColor={colors.textSecondary}
         cursorColor={colors.brand}

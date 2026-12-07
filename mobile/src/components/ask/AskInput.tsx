@@ -7,7 +7,7 @@ import { Pressable, StyleProp, StyleSheet, TextInput, View, ViewStyle } from "re
 import { Icon } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
 import { haptic } from "@/src/lib/haptics";
-import { colors, fontFor, radius } from "@/src/theme";
+import { colors, fontFor, radius, textScaleCap } from "@/src/theme";
 
 type Props = {
   value: string;
@@ -40,6 +40,7 @@ export const AskInput: React.FC<Props> = ({
   return (
     <View style={[styles.row, style]}>
       <TextInput
+        maxFontSizeMultiplier={textScaleCap.control}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

@@ -11,13 +11,14 @@
 // button into "Done". Copying always copies what is on screen, edits
 // included, and an edit is reported once, when it is finished.
 import React, { useRef, useState } from "react";
-import { StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from "react-native";
+import { StyleProp, StyleSheet, Text, TextInput, View, ViewStyle, useWindowDimensions } from "react-native";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { PICK_LABEL } from "@/src/components/ChatBubble";
 import { IconButton } from "@/src/components/IconButton";
 import { haptic } from "@/src/lib/haptics";
 import { colors, fontFor, fonts, radius } from "@/src/theme";
+import { pickActionsStacked } from "@/src/utils/reply-logic";
 
 type Shared = {
   text: string;
@@ -69,6 +70,8 @@ export const PickCard: React.FC<PickProps> = ({
   style,
 }) => {
   const { value, setValue, editing, toggleEdit, commit } = useEditableReply(text, onEditCommitted);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = pickActionsStacked(width, fontScale);
   return (
     <View style={[styles.pick, style]} testID={`reply-card-${index}`}>
       <View style={styles.pickHeader}>
@@ -100,7 +103,7 @@ export const PickCard: React.FC<PickProps> = ({
           {value}
         </Text>
       )}
-      <View style={styles.pickActions}>
+      <View style={[styles.pickActions, stacked && styles.pickActionsStacked]}>
         <Button
           label="Copy reply"
           iconLeft="copy"
@@ -110,7 +113,7 @@ export const PickCard: React.FC<PickProps> = ({
             onCopy(value);
           }}
           disabled={busy || !value.trim()}
-          style={styles.copy}
+          style={stacked ? styles.copyStacked : styles.copy}
           testID={`reply-copy-${index}`}
         />
         <Button
@@ -121,7 +124,7 @@ export const PickCard: React.FC<PickProps> = ({
           onPress={toggleEdit}
           disabled={busy}
           accessibilityLabel={editing ? "Done editing" : "Edit this reply"}
-          style={styles.edit}
+          style={stacked ? styles.editStacked : styles.edit}
           testID={`reply-edit-${index}`}
         />
         {onRegenerate ? (
@@ -204,6 +207,11 @@ const styles = StyleSheet.create({
   pickActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   copy: { flex: 1, paddingHorizontal: 12 },
   edit: { paddingHorizontal: 16 },
+  // On a narrow phone, or with large text: "Copy reply" takes the first row
+  // and "Edit" fills the second beside the regenerate button.
+  pickActionsStacked: { flexWrap: "wrap" },
+  copyStacked: { flexBasis: "100%", flexGrow: 0, flexShrink: 0, paddingHorizontal: 12 },
+  editStacked: { flex: 1, paddingHorizontal: 16 },
   // The reply while it is being edited: a white field with a cobalt edge.
   editField: {
     backgroundColor: colors.surface,

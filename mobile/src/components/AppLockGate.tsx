@@ -9,7 +9,7 @@ import { Wordmark } from "@/src/components/Wordmark";
 import { storage } from "@/src/utils/storage";
 import { PREFS_KEY } from "@/src/config/storage-keys";
 import { shouldLock, LockTransition } from "@/src/utils/lock-logic";
-import { colors, textStyles } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 export type { LockTransition } from "@/src/utils/lock-logic";
 
@@ -73,7 +73,7 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
       {locked ? (
         <View style={styles.overlay} testID="app-lock-overlay">
           <Wordmark size={38} />
-          <Text style={styles.title}>Lovli is locked</Text>
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.title}>Lovli is locked</Text>
           <PrimaryButton
             label={authing ? "Unlocking…" : "Unlock"}
             onPress={unlock}

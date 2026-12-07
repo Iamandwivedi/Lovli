@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
 import { haptic } from "@/src/lib/haptics";
-import { colors, fontFor, radius, textStyles } from "@/src/theme";
+import { colors, fontFor, radius, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   label: string;
@@ -60,6 +60,7 @@ export const Chip: React.FC<Props> = ({
         <View style={styles.leading}>{leading}</View>
       ) : null}
       <Text
+        maxFontSizeMultiplier={textScaleCap.control}
         style={[
           selected ? textStyles.chipSelected : textStyles.chip,
           { fontFamily: fontFor(label, selected ? "semibold" : "medium") },

@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Lovli Mobile v2 — Critique & Redesign Plan ("Calm Conversation Studio")
 
 For approval before the v2 board is built. v1 stays untouched as reference.

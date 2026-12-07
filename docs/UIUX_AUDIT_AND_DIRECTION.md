@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Lovli — UI/UX Audit & Design Direction (Mobile)
 
 Prepared by the Design tab. No Figma created yet — this is the direction document for approval.

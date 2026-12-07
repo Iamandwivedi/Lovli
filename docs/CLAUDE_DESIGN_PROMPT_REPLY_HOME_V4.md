@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Claude Design prompt: Reply home V4 (greeting hero + composer)
 
 Paste everything below the line into Claude Design.

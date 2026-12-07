@@ -280,10 +280,6 @@ export type GenerateInput = {
   image?: { uri: string; name: string; type: string } | null;
   // PR-INT: opt-in rich-mode (situation read + labeled replies).
   rich?: boolean;
-  // PR-V2-3: optional emotional/intent context (folded into the prompt).
-  feeling?: string | null;
-  intent?: string | null;
-  outcome?: string | null;
   goal?: string | null;
 };
 
@@ -301,9 +297,6 @@ export const generateReplies = async (input: GenerateInput, opts?: RequestOption
   if (input.user_note && input.user_note.trim()) form.append("user_note", input.user_note.trim());
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.rich) form.append("rich", "true");
-  if (input.feeling && input.feeling.trim()) form.append("feeling", input.feeling.trim());
-  if (input.intent && input.intent.trim()) form.append("intent", input.intent.trim());
-  if (input.outcome && input.outcome.trim()) form.append("outcome", input.outcome.trim());
   if (input.goal && input.goal.trim()) form.append("goal", input.goal.trim());
   if (input.image) {
     // React Native FormData: pass an object with uri/name/type
@@ -328,7 +321,6 @@ export type DecodeResult = {
 
 export const decodeSituation = async (input: {
   manual_text?: string;
-  feeling?: string | null;
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
@@ -336,7 +328,6 @@ export const decodeSituation = async (input: {
   const form = new FormData();
   form.append("client_local_date", getClientLocalDate());
   if (input.manual_text && input.manual_text.trim()) form.append("manual_text", input.manual_text.trim());
-  if (input.feeling) form.append("feeling", input.feeling);
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.language) form.append("language", input.language);
   if (input.image) form.append("image", input.image as unknown as Blob);
@@ -369,7 +360,6 @@ export const runFeature = async (input: {
   manual_text?: string;
   text_secondary?: string;
   draft_text?: string;
-  feeling?: string | null;
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
@@ -380,7 +370,6 @@ export const runFeature = async (input: {
   if (input.manual_text && input.manual_text.trim()) form.append("manual_text", input.manual_text.trim());
   if (input.text_secondary && input.text_secondary.trim()) form.append("text_secondary", input.text_secondary.trim());
   if (input.draft_text && input.draft_text.trim()) form.append("draft_text", input.draft_text.trim());
-  if (input.feeling) form.append("feeling", input.feeling);
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.language) form.append("language", input.language);
   if (input.image) form.append("image", input.image as unknown as Blob);

@@ -768,6 +768,23 @@ Decided after Phase 6 (2026-12-07):
 
 Carried into Phase 7: the "I'm dating" row is dropped from Settings (decision 16 as changed after Phase 5).
 
+Decided after Phase 7 (2026-12-07):
+
+1. Decision 15 is approved. The icon, adaptive icon, splash image and favicon in `mobile/assets/images/` are the Ivory & Cobalt ones, the Android adaptive icon background is `#1746D1`, and the preview folder is deleted. `mobile/scripts/make-brand-assets.swift` stays. The `CLAUDE.md` brand line now reads: "The brand mark is the Lovli wordmark. The app icon and Lovli's avatar use "L." on cobalt."
+2. The fallback to `https://api.lovli.in` in `mobile/src/api/client.ts` stays as it is.
+3. "Unlimited replies, every day" stays as the Premium wording.
+
+Changed in Phase 8 from the checks at 320, 360, 390 and 430 wide and at large text sizes. These are Claude's defaults and wait for Aman's answer (2026-12-07):
+
+1. "Upload screenshot" and "Paste a message" sit side by side from 390 wide, not from 360, and stack below that. At 360 each button is about 141 wide and "Upload screenshot" needs about 157, so both labels were cut. This replaces "side by side from 360 up" in sections 5.2 and 7.
+2. Under Lovli's pick, below 375 wide "Copy reply" takes its own row and "Edit" and regenerate sit under it. On one row at 320 the label ran past its button.
+3. On the pick up card, "Continue with Aanya" and "Someone new" stack when the first label would not fit its share of the row: a long name, a narrow phone, or large text.
+4. With larger system text, rules 1 to 3 use the width divided by the text scale, so the same stacking happens on a wide phone.
+5. A button label that is still too long ends in an ellipsis. Before, it ran past both edges of the button.
+6. On the person profile, a long "How you met" answer wraps to as many as four lines instead of being cut to one.
+7. On Reply home, when the caption beside the person chip has less than about 72 of width, it drops to its own line under the chip.
+8. Text size. Headings, section labels and labels inside fixed height controls (buttons, chips, badges, links, single line fields, the composer) follow the system text size up to 1.4 times, just past the largest standard size. Everything a person reads (body copy, replies, chat bubbles, notes, results, list rows) follows it all the way. The values are `textScaleCap` in `mobile/src/theme/typography.ts`.
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.

@@ -4,7 +4,7 @@ import React from "react";
 import { Pressable, StyleProp, StyleSheet, Text, ViewStyle } from "react-native";
 import { Icon, IconName } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
-import { colors, textStyles } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   label: string;
@@ -42,7 +42,7 @@ export const LinkButton: React.FC<Props> = ({
         const color = disabled ? colors.disabledText : pressed ? colors.brandPressed : colors.brand;
         return (
           <>
-            <Text style={[textStyles.link, { color }]}>{label}</Text>
+            <Text maxFontSizeMultiplier={textScaleCap.control} style={[textStyles.link, { color }]}>{label}</Text>
             {iconRight ? <Icon name={iconRight} size={16} color={color} /> : null}
           </>
         );

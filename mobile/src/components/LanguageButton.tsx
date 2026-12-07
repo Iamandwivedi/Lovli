@@ -6,7 +6,7 @@ import React from "react";
 import { Pressable, StyleProp, StyleSheet, Text, ViewStyle, useWindowDimensions } from "react-native";
 import { Icon } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
-import { colors, fontFor, radius } from "@/src/theme";
+import { colors, fontFor, radius, textScaleCap } from "@/src/theme";
 
 type Props = {
   /** The label shown, for example "Hinglish". */
@@ -35,7 +35,7 @@ export const LanguageButton: React.FC<Props> = ({ language, onPress, disabled = 
       <Icon name="globe" size={18} color={colors.textSecondary} />
       {compact ? null : (
         <>
-          <Text style={[styles.label, { fontFamily: fontFor(language, "semibold") }]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={textScaleCap.control} style={[styles.label, { fontFamily: fontFor(language, "semibold") }]} numberOfLines={1}>
             {language}
           </Text>
           <Icon name="chevron-down" size={16} color={colors.textSecondary} />

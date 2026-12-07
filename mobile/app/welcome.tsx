@@ -9,7 +9,7 @@ import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen } from "@/src/components/Screen";
 import { Wordmark } from "@/src/components/Wordmark";
 import { useFocusRing } from "@/src/components/focus";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -38,9 +38,9 @@ export default function WelcomeScreen() {
 
         <View style={styles.gap} />
 
-        <Text style={styles.headline} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header">
           Less overthinking.{"\n"}
-          <Text style={styles.headlineAccent}>More connecting.</Text>
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headlineAccent}>More connecting.</Text>
         </Text>
         <Text style={styles.lead}>Your personal dating coach.</Text>
         <Text style={styles.sub}>Your wingman for every text, talk & situationship.</Text>

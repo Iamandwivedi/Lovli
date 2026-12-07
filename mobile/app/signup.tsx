@@ -11,7 +11,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
 import { authDraft } from "@/src/lib/auth-draft";
-import { colors, textStyles } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -60,7 +60,7 @@ export default function SignupScreen() {
     <Screen padding="none" contentStyle={styles.content} testID="signup-page">
       <TitleBar onBack={goBack} backTestID="signup-back" />
       <View style={[styles.body, { paddingHorizontal: side }]}>
-        <Text style={styles.h1} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
           Create your account
         </Text>
 

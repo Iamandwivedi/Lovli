@@ -32,7 +32,7 @@ import { useKeyboardVisible } from "@/src/hooks/useKeyboardVisible";
 import { useOnline } from "@/src/hooks/useOnline";
 import { remainingReplies } from "@/src/utils/reply-logic";
 import { storage } from "@/src/utils/storage";
-import { colors, fontFor, fonts, radius, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, radius, textScaleCap, textStyles } from "@/src/theme";
 
 const STARTERS = [
   "Why has the conversation suddenly changed?",
@@ -151,7 +151,7 @@ export default function AskLovliScreen() {
     <Screen testID="ask-lovli-page" bottomTabSpacing contentStyle={styles.content}>
       <View style={styles.header}>
         <View style={styles.headerTexts}>
-          <Text style={styles.h1} accessibilityRole="header">
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
             Ask Lovli
           </Text>
           {keyboardVisible ? null : <Text style={styles.subline}>Help me with my situation.</Text>}

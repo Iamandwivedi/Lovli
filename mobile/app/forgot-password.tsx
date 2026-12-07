@@ -16,7 +16,7 @@ import { extractErrorMessage } from "@/src/api/client";
 import { requestPasswordReset } from "@/src/api/endpoints";
 import { authDraft } from "@/src/lib/auth-draft";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 const RESEND_SECONDS = 60;
 const CODE_LENGTH = 6;
@@ -116,7 +116,7 @@ export default function ForgotPasswordScreen() {
       <View style={[styles.body, { paddingHorizontal: side }]}>
         {step === "email" ? (
           <>
-            <Text style={styles.h1} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
               Reset your password
             </Text>
             <Text style={styles.sub}>
@@ -153,7 +153,7 @@ export default function ForgotPasswordScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.h1} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
               Check your email
             </Text>
             <Text style={styles.sub}>

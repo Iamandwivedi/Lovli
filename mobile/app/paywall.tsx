@@ -46,7 +46,7 @@ import {
   trialTerms,
   yearlyPerMonthLine,
 } from "@/src/utils/premium-logic";
-import { colors, fonts, layout, radius, textStyles } from "@/src/theme";
+import { colors, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
 const PAYWALL_SOURCES: PaywallSource[] = ["limit", "settings", "more"];
 
@@ -165,7 +165,7 @@ export default function PremiumScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.strike}>Overthinking every text.</Text>
-        <Text style={styles.headline} accessibilityRole="header" testID="paywall-headline">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header" testID="paywall-headline">
           {"Always know\nwhat to say."}
         </Text>
 

@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/src/components/Button";
 import { Icon } from "@/src/components/Icon";
 import { Sheet } from "@/src/components/Sheet";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   visible: boolean;
@@ -22,7 +22,7 @@ export const DailyLimitSheet: React.FC<Props> = ({ visible, limit, onClose, onSe
     <View style={styles.badge}>
       <Icon name="clock" size={24} color={colors.caution} />
     </View>
-    <Text style={styles.title} accessibilityRole="header">
+    <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.title} accessibilityRole="header">
       {`That's today's ${limit} replies.`}
     </Text>
     <Text style={styles.body}>

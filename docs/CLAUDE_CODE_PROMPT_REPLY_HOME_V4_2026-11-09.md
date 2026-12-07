@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Claude Code prompt: implement Reply home V4
 
 Put the exported PNGs in docs/design/reply-home-v4/ first, then paste everything below the line into Claude Code from the repo root.

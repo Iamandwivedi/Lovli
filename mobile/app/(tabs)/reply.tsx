@@ -9,7 +9,7 @@
 // failed generation and the limit sheet. "Get replies" starts the request
 // there and pushes /replies, which shows Writing and then Your replies.
 import React, { useCallback, useState } from "react";
-import { Keyboard, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AppHeader } from "@/src/components/AppHeader";
 import { Avatar } from "@/src/components/Avatar";
@@ -39,14 +39,16 @@ import { useOnline } from "@/src/hooks/useOnline";
 import {
   GENERATION_BANNERS,
   allowanceLabel,
+  continueWithLabel,
   homeTopBlock,
   isReplyInputEmpty,
   isReplyInputValid,
   lastConversationLine,
+  pickupButtonsStacked,
   recentPerson,
   remainingReplies,
 } from "@/src/utils/reply-logic";
-import { colors, fontFor, fonts, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 // Decision 20. A tap selects one and sends it as the situation. The last one
 // opens its tool instead.
@@ -88,6 +90,8 @@ export default function ReplyScreen() {
     blurred && !valid && draft.text.trim().length > 0 && draft.shots.length === 0 && draft.quotes.length === 0;
 
   const recent = recentPerson(draft.people, draft.lastPersonId);
+  const { width, fontScale } = useWindowDimensions();
+  const pickupStacked = !!recent && pickupButtonsStacked(width, recent.nickname, fontScale);
   const topBlock = homeTopBlock({
     hasInput,
     hasRealReply: draft.hasRealReply,
@@ -166,7 +170,7 @@ export default function ReplyScreen() {
           testID="reply-greeting"
         >
           {keyboardVisible ? null : (
-            <Text style={styles.h1} testID="reply-greeting-line1">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} testID="reply-greeting-line1">
               {firstName ? (
                 <>
                   {"Hey "}
@@ -178,7 +182,7 @@ export default function ReplyScreen() {
               )}
             </Text>
           )}
-          <Text style={keyboardVisible ? styles.h1Compact : styles.h1}>{"What's going on?"}</Text>
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={keyboardVisible ? styles.h1Compact : styles.h1}>{"What's going on?"}</Text>
         </View>
         {keyboardVisible ? null : (
           <Text style={styles.subline} testID="reply-subline">
@@ -224,13 +228,13 @@ export default function ReplyScreen() {
                   ) : null}
                 </View>
               </View>
-              <View style={styles.pickupButtons}>
+              <View style={[styles.pickupButtons, pickupStacked && styles.pickupButtonsStacked]}>
                 <Button
-                  label={`Continue with ${recent.nickname}`}
+                  label={continueWithLabel(recent.nickname)}
                   variant="tinted"
                   size="compact"
                   onPress={() => draft.selectPerson(recent.id)}
-                  style={styles.pickupContinue}
+                  style={pickupStacked ? styles.pickupStackedButton : styles.pickupContinue}
                   testID="pickup-continue"
                 />
                 <Button
@@ -238,7 +242,7 @@ export default function ReplyScreen() {
                   variant="secondary"
                   size="compact"
                   onPress={openPersonSheet}
-                  style={styles.pickupNew}
+                  style={pickupStacked ? styles.pickupStackedButton : styles.pickupNew}
                   testID="pickup-someone-new"
                 />
               </View>
@@ -377,7 +381,9 @@ export default function ReplyScreen() {
           style={({ pressed }) => [styles.privacy, pressed && styles.privacyPressed, privacyFocus.ringStyle]}
         >
           <Icon name="lock" size={15} color={colors.brand} />
-          <Text style={styles.privacyText}>{"What Lovli keeps, and what it doesn't"}</Text>
+          <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.privacyText}>
+            {"What Lovli keeps, and what it doesn't"}
+          </Text>
         </Pressable>
       )}
 
@@ -432,6 +438,9 @@ const styles = StyleSheet.create({
   pickupButtons: { flexDirection: "row", gap: 8, marginTop: 14 },
   pickupContinue: { flex: 1.4, paddingHorizontal: 10 },
   pickupNew: { flex: 1, paddingHorizontal: 10 },
+  // A long name, a narrow phone or large text: one button per row.
+  pickupButtonsStacked: { flexDirection: "column" },
+  pickupStackedButton: { alignSelf: "stretch", paddingHorizontal: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   gap: { flexGrow: 1, minHeight: 16 },
   personChip: { marginBottom: 10 },

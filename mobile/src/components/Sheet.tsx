@@ -29,7 +29,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotion } from "@/src/hooks/useReduceMotion";
-import { colors, layout, motion, radius, textStyles } from "@/src/theme";
+import { colors, layout, motion, radius, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   visible: boolean;
@@ -126,7 +126,7 @@ export const Sheet: React.FC<Props> = ({
           <View style={styles.column}>
             <View style={styles.grabber} />
             {title ? (
-              <Text style={styles.title} accessibilityRole="header">
+              <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.title} accessibilityRole="header">
                 {title}
               </Text>
             ) : null}

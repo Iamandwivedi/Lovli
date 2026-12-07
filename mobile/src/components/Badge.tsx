@@ -5,7 +5,7 @@
 //   neutral ("Free"): ivory fill, hairline border, secondary text, height 26.
 import React from "react";
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
-import { colors, radius, textStyles } from "@/src/theme";
+import { colors, radius, textScaleCap, textStyles } from "@/src/theme";
 
 type Variant = "positive" | "brand" | "neutral";
 
@@ -22,7 +22,7 @@ export const Badge: React.FC<Props> = ({ label, variant = "brand", compact = fal
     style={[styles.badge, styles[variant], compact && styles.compact, style]}
     testID={testID}
   >
-    <Text style={[textStyles.badge, { color: TEXT_COLOR[variant] }]} numberOfLines={1}>
+    <Text maxFontSizeMultiplier={textScaleCap.control} style={[textStyles.badge, { color: TEXT_COLOR[variant] }]} numberOfLines={1}>
       {label}
     </Text>
   </View>

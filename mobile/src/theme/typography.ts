@@ -1,5 +1,6 @@
 // Typography tokens: Ivory & Cobalt.
 // Spec: docs/CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md, section 1.2.
+// Artboards: docs/design/ivory-cobalt/.
 //
 // Fraunces Semibold is for brand moments only: the wordmark, the Welcome,
 // onboarding and Premium headlines, the privacy screen headline and the "L."
@@ -24,20 +25,6 @@ export const fonts = {
 
   devanagariRegular: "NotoSansDevanagari_400Regular",
   devanagariSemibold: "NotoSansDevanagari_600SemiBold",
-
-  // ===========================================================================
-  // TEMPORARY LEGACY NAMES. Phase 8 deletes these with the block further down.
-  // ===========================================================================
-  displayBold: "PlusJakartaSans_700Bold",
-  displaySemibold: "PlusJakartaSans_700Bold",
-  displayMedium: "PlusJakartaSans_600SemiBold",
-  bodyRegular: "PlusJakartaSans_400Regular",
-  bodyMedium: "PlusJakartaSans_500Medium",
-  bodySemibold: "PlusJakartaSans_600SemiBold",
-  bodyBold: "PlusJakartaSans_700Bold",
-  // The rupee sign is in Plus Jakarta Sans at every weight (checked in the
-  // font files), so this is only kept until Price.tsx is rebuilt.
-  currency: "PlusJakartaSans_600SemiBold",
 } as const;
 
 export type FontWeightName = "regular" | "medium" | "semibold" | "bold";
@@ -80,6 +67,17 @@ export const brandText = (size: number, spacingEm = -0.01): TextStyle => ({
   lineHeight: Math.round(size * 1.12),
   letterSpacing: size * spacingEm,
 });
+
+/**
+ * How far some text follows the system text size (maxFontSizeMultiplier).
+ *
+ * Body text has no cap: it follows the system size all the way. Headings,
+ * and labels inside fixed height controls (buttons, chips, badges, single
+ * line fields), stop at 1.4. That is just past the largest standard size
+ * (1.35), so nothing changes there. At the accessibility sizes above it, a
+ * heading does not fill the screen and a label is not cut by its own button.
+ */
+export const textScaleCap = { heading: 1.4, control: 1.4 } as const;
 
 // Letter spacing in the design is in em. Here it is em times the font size.
 export const textStyles = {
@@ -124,31 +122,4 @@ export const textStyles = {
   tabLabelActive: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14 },
 } as const satisfies Record<string, TextStyle>;
 
-// =============================================================================
-// TEMPORARY LEGACY BLOCK. Phase 8 deletes everything from here to the end
-// marker, along with the legacy names in `fonts` above. These are the old V3
-// presets, remapped to the new families, for screens not rebuilt yet.
-// =============================================================================
-export const display = {
-  hero: { fontFamily: fonts.displayBold, fontSize: 34, lineHeight: 39, letterSpacing: 0 },
-  h1: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 36, letterSpacing: 0 },
-  h2: { fontFamily: fonts.displaySemibold, fontSize: 22, lineHeight: 28, letterSpacing: 0 },
-  h3: { fontFamily: fonts.displaySemibold, fontSize: 18, lineHeight: 24, letterSpacing: 0 },
-} as const satisfies Record<string, TextStyle>;
-
-export const body = {
-  large: { fontFamily: fonts.bodyRegular, fontSize: 16, lineHeight: 24 },
-  base: { fontFamily: fonts.bodyRegular, fontSize: 15, lineHeight: 22 },
-  small: { fontFamily: fonts.bodyRegular, fontSize: 13, lineHeight: 18 },
-  bodyMedium: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 22 },
-  bodySemibold: { fontFamily: fonts.bodySemibold, fontSize: 15, lineHeight: 22 },
-  // Old screens spread this name although the old file never defined it.
-  bodyBold: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 22 },
-  label: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 16, letterSpacing: 0.1 },
-  caption: { fontFamily: fonts.bodyRegular, fontSize: 12, lineHeight: 16, letterSpacing: 0.1 },
-} as const satisfies Record<string, TextStyle>;
-// =============================================================================
-// END OF TEMPORARY LEGACY BLOCK (`display` and `body` leave `typography` too).
-// =============================================================================
-
-export const typography = { display, body, fonts, textStyles, fontFor, brandText };
+export const typography = { fonts, textStyles, fontFor, brandText };

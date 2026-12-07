@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # EMERGENT PROMPT — Lovli design alignment (match the new Claude design)
 
 > **Paste everything below the line into Emergent, and attach the 3 design files**

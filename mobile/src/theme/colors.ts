@@ -1,7 +1,9 @@
 // Lovli design tokens: Ivory & Cobalt.
 // Spec: docs/CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md, section 1.
+// Artboards: docs/design/ivory-cobalt/.
 // Light ivory background, white cards with hairline borders, one cobalt accent.
-// No gradient, blur or glow anywhere in the new design.
+// No gradient, blur or glow anywhere. Every colour in the app is named here:
+// screens and components use these tokens, never a hex value of their own.
 
 const tokens = {
   // -- Surfaces --
@@ -43,108 +45,10 @@ const tokens = {
   skeletonOnTintStrong: "#B9C7F5", // first skeleton bar on brandTint
   thumbBusyOverlay: "rgba(247,245,239,0.82)",
   thumbFailedOverlay: "rgba(248,222,225,0.9)",
-  shadow: "#111827", // shadow colour for the two floating things below
+  shadow: "#111827", // shadow colour for the three floating things below
 } as const;
 
-// =============================================================================
-// TEMPORARY LEGACY BLOCK. Phase 8 deletes everything between these two rules.
-// Each old V3 dark glass name still imported by a screen that has not been
-// rebuilt yet maps to the nearest new value, so those screens keep compiling
-// and look roughly right. Never use these names in new code.
-// =============================================================================
-const legacy = {
-  surfaceRaised: tokens.surface,
-  surfaceSoft: tokens.surface,
-  glassFill: tokens.surface,
-  glassFillLow: tokens.surface,
-  glassStroke: tokens.border,
-  glassStrokeStrong: tokens.border,
-  hairline: tokens.border,
-  divider: tokens.border,
-  card: tokens.surface,
-  cardGlass: tokens.surface,
-  borderStrong: tokens.brand,
-
-  ctaBg: tokens.brand,
-  ctaBorder: tokens.brand,
-  ctaText: tokens.onBrand,
-  ctaShadow: "transparent",
-  shadowCard: "transparent",
-
-  gradientStart: tokens.brand,
-  gradientEnd: tokens.brand,
-  violet: tokens.brand,
-  lavender: tokens.brand,
-  lavenderSoft: tokens.brand,
-  lavenderText: tokens.brand,
-  violetTint: tokens.brandTint,
-  violetTintBorder: tokens.skeletonOnTint,
-
-  textPrimary: tokens.text,
-  textSoft: tokens.text,
-  textMuted: tokens.textSecondary,
-  textFaint: tokens.textSecondary,
-  textDim: tokens.disabledText,
-  textDisabled: tokens.disabledText,
-
-  greenFlag: tokens.positive,
-  green: tokens.positive,
-  amber: tokens.caution,
-  pink: tokens.negative,
-  sky: tokens.brand,
-  redFlag: tokens.negative,
-  roseTint: tokens.negativeBg,
-  danger: tokens.negative,
-} as const;
-
-/** TEMPORARY (legacy). Old spacing names. New code uses `spacing`. */
-export const space = {
-  xs: 4,
-  s: 8,
-  m: 12,
-  l: 16,
-  xl: 24,
-  xxl: 32,
-  xxxl: 48,
-} as const;
-
-/** TEMPORARY (legacy). Old radius names. New code uses `radius`. */
-export const radii = {
-  sm: 10,
-  md: 14,
-  input: 16,
-  lg: 18,
-  card: 20,
-  xl: 22,
-  pill: 999,
-} as const;
-
-/** TEMPORARY (legacy). Old font size names. New code uses `textStyles`. */
-export const fontSize = {
-  xs: 11,
-  sm: 12,
-  base: 14,
-  md: 15,
-  lg: 17,
-  xl: 20,
-  xxl: 24,
-  xxxl: 30,
-} as const;
-
-/** TEMPORARY (legacy). The new design has no gradient: both stops are ivory. */
-export const gradients = {
-  primary: [tokens.brand, tokens.brand] as const,
-  primaryAngled: { start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
-  screen: [tokens.bg, tokens.bg] as const,
-  hero: [tokens.bg, tokens.bg] as const,
-  progress: [tokens.brand, tokens.brand] as const,
-  glow: ["transparent", "transparent"] as const,
-} as const;
-// =============================================================================
-// END OF TEMPORARY LEGACY BLOCK (the `...legacy` spread below goes with it).
-// =============================================================================
-
-export const colors = { ...legacy, ...tokens } as const;
+export const colors = tokens;
 
 /** Spacing steps: 4, 8, 12, 16, 20, 24, 32, 40. */
 export const spacing = {

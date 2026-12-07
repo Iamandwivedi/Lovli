@@ -6,7 +6,7 @@
 import React from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/src/components/Button";
-import { colors, fonts, radius, shadows, textStyles } from "@/src/theme";
+import { colors, fonts, radius, shadows, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   visible: boolean;
@@ -50,7 +50,7 @@ export const Dialog: React.FC<Props> = ({
         accessibilityLabel={cancelLabel}
       />
       <View style={styles.dialog} accessibilityViewIsModal testID={testID}>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.title} accessibilityRole="header">
           {title}
         </Text>
         {body ? <Text style={styles.body}>{body}</Text> : null}

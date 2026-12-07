@@ -17,7 +17,7 @@ import { Icon, IconName } from "@/src/components/Icon";
 import { SectionLabel } from "@/src/components/SectionLabel";
 import { AltReplyCard } from "@/src/components/reply/PickCard";
 import { METER_LABELS, ToolResultView as ResultView } from "@/src/utils/tool-logic";
-import { colors, fontFor, fonts, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   view: ResultView;
@@ -115,7 +115,7 @@ export const ToolResultView: React.FC<Props> = ({
     <View style={styles.root} testID="tool-result">
       <Card padded={false} style={styles.read} testID={cardTestID}>
         <Text style={styles.readLabel}>{headings.read}</Text>
-        <Text
+        <Text maxFontSizeMultiplier={textScaleCap.heading}
           style={[styles.headline, { fontFamily: fontFor(view.headline, "bold") }]}
           accessibilityRole="header"
           testID="tool-headline"

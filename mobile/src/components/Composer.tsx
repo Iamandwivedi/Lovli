@@ -30,7 +30,8 @@ import { Icon, IconName } from "@/src/components/Icon";
 import { LinkButton } from "@/src/components/LinkButton";
 import { LoadingDots } from "@/src/components/LoadingDots";
 import { useFocusRing } from "@/src/components/focus";
-import { colors, fontFor, fonts, radius } from "@/src/theme";
+import { colors, fontFor, fonts, radius, textScaleCap } from "@/src/theme";
+import { composerActionsStacked } from "@/src/utils/reply-logic";
 
 // "reading" and "unreadable" are in the design but need the backend to read a
 // screenshot before sending (decision 5), so they are not built yet.
@@ -112,7 +113,7 @@ const ActionButton: React.FC<{
       style={({ pressed }) => [styles.action, pressed && styles.actionPressed, ringStyle]}
     >
       <Icon name={icon} size={17} color={colors.brand} />
-      <Text style={styles.actionLabel} numberOfLines={1}>
+      <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.actionLabel} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -241,7 +242,7 @@ export const Composer = forwardRef<TextInput, Props>(function Composer(
   },
   ref,
 ) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const borderWidth = focused ? 2 : 1;
   const borderColor = focused ? colors.brand : error ? colors.negative : colors.inputEdge;
@@ -323,6 +324,9 @@ export const Composer = forwardRef<TextInput, Props>(function Composer(
 
       <TextInput
         ref={ref}
+        // The field stops growing with the heading sizes, so its placeholder
+        // still fits at the larger accessibility text sizes.
+        maxFontSizeMultiplier={textScaleCap.control}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -367,8 +371,8 @@ export const Composer = forwardRef<TextInput, Props>(function Composer(
       ) : null}
 
       {locked ? null : (
-        // Side by side from 360 wide, stacked on a narrower phone.
-        <View style={[styles.actions, width < 360 && styles.actionsStacked]}>
+        // Side by side where both labels fit, stacked where they would be cut.
+        <View style={[styles.actions, composerActionsStacked(width, fontScale) && styles.actionsStacked]}>
           <ActionButton icon="image-up" label="Upload screenshot" onPress={onUpload} testID="upload-area" />
           <ActionButton icon="clipboard" label="Paste a message" onPress={onPaste} testID="capture-paste" />
         </View>

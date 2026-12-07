@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "@/src/components/IconButton";
 import type { IconName } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   title?: string;
@@ -52,7 +52,12 @@ const RightLink: React.FC<{ label: string; onPress: () => void; testID?: string 
       style={[styles.rightLink, ringStyle]}
     >
       {({ pressed }) => (
-        <Text style={[styles.rightLinkText, pressed && { color: colors.brandPressed }]}>{label}</Text>
+        <Text
+          maxFontSizeMultiplier={textScaleCap.control}
+          style={[styles.rightLinkText, pressed && { color: colors.brandPressed }]}
+        >
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -88,7 +93,7 @@ export const TitleBar: React.FC<Props> = ({
         />
       ) : null}
       {title ? (
-        <Text
+        <Text maxFontSizeMultiplier={textScaleCap.heading}
           style={[styles.title, !showBack && styles.titleNoBack]}
           accessibilityRole="header"
           numberOfLines={2}
@@ -98,7 +103,11 @@ export const TitleBar: React.FC<Props> = ({
       ) : (
         <View style={styles.spacer} />
       )}
-      {rightMeta ? <Text style={styles.meta}>{rightMeta}</Text> : null}
+      {rightMeta ? (
+        <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.meta}>
+          {rightMeta}
+        </Text>
+      ) : null}
       {rightLink ? <RightLink {...rightLink} /> : null}
       {rightIcon ? (
         <IconButton

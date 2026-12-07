@@ -6,7 +6,7 @@
 // their URLs are unchanged, only the container swaps.
 //
 // "Top" is just the navigator's name: tabBarPosition and a custom tabBar put
-// our own glass bar at the bottom, exactly where it was.
+// our own bar (BottomNav) at the bottom.
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
 import type {
   MaterialTopTabNavigationEventMap,

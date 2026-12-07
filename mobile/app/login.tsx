@@ -23,7 +23,7 @@ import { extractErrorMessage } from "@/src/api/client";
 import { authDraft } from "@/src/lib/auth-draft";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
 import { EMAIL_ERROR, isFullEmail } from "@/src/utils/validation";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 import { PRIVACY_URL, TERMS_URL } from "@/src/constants/links";
 
 
@@ -101,7 +101,7 @@ export default function LoginScreen() {
       <View style={[styles.body, { paddingHorizontal: side }]}>
         {step === "email" ? (
           <>
-            <Text style={styles.h1} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
               {"Let's get you in."}
             </Text>
             <Text style={styles.sub}>{"New or returning, it's the same step."}</Text>
@@ -134,7 +134,7 @@ export default function LoginScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.h1} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
               Enter your password
             </Text>
 

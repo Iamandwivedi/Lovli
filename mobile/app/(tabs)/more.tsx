@@ -13,7 +13,7 @@ import { Icon } from "@/src/components/Icon";
 import { Screen } from "@/src/components/Screen";
 import { useFocusRing } from "@/src/components/focus";
 import { TOOLS, TOOL_ORDER, ToolConfig, toolHref } from "@/src/constants/tools";
-import { colors, fonts, layout, radius, textStyles } from "@/src/theme";
+import { colors, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
 const ToolCard: React.FC<{ tool: ToolConfig; onPress: () => void }> = ({ tool, onPress }) => {
   const { focusProps, ringStyle } = useFocusRing();
@@ -52,7 +52,7 @@ export default function MoreScreen() {
   return (
     <Screen testID="more-page" bottomTabSpacing contentStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.h1} accessibilityRole="header" testID="more-heading">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header" testID="more-heading">
           More tools
         </Text>
         <Text style={styles.subline}>For when you need more than a reply.</Text>

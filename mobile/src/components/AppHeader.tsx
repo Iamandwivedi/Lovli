@@ -9,7 +9,7 @@ import { Avatar } from "@/src/components/Avatar";
 import { Wordmark } from "@/src/components/Wordmark";
 import { useFocusRing } from "@/src/components/focus";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors, fonts, radius } from "@/src/theme";
+import { colors, fonts, radius, textScaleCap } from "@/src/theme";
 
 type Props = {
   showSettings?: boolean;
@@ -32,14 +32,7 @@ export const AppHeader: React.FC<Props> = ({
   const avatarFocus = useFocusRing();
   return (
     <View style={styles.row} testID="app-header">
-      {__DEV__ ? (
-        // Development only: a long press opens the component gallery.
-        <Pressable onLongPress={() => router.push("/dev/components")} accessible={false}>
-          <Wordmark size={26} />
-        </Pressable>
-      ) : (
-        <Wordmark size={26} />
-      )}
+      <Wordmark size={26} />
       <View style={styles.right}>
         {credits ? (
           onCreditsPress ? (
@@ -52,13 +45,13 @@ export const AppHeader: React.FC<Props> = ({
               {...chipFocus.focusProps}
               style={({ pressed }) => [styles.chip, pressed && styles.chipPressed, chipFocus.ringStyle]}
             >
-              <Text style={styles.chipText} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.chipText} numberOfLines={1}>
                 {credits.text}
               </Text>
             </Pressable>
           ) : (
             <View style={styles.chip} testID="allowance-chip">
-              <Text style={styles.chipText} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.chipText} numberOfLines={1}>
                 {credits.text}
               </Text>
             </View>

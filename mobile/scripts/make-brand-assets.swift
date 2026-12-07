@@ -2,11 +2,14 @@
 // favicon from the brand spec (docs/CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md,
 // section 2), using the bundled Fraunces display cut.
 //
-// Run from mobile/:
-//   swift scripts/make-brand-assets.swift assets/fonts/Fraunces72pt-SemiBold.ttf assets/images/preview
+// Run from mobile/, into a folder outside the app:
+//   swift scripts/make-brand-assets.swift assets/fonts/Fraunces72pt-SemiBold.ttf <output folder>
 //
-// It writes into the preview folder only. The real assets in assets/images are
-// replaced by hand once the previews are approved (decision 15).
+// It writes icon.png, adaptive-icon.png, splash-image.png and favicon.png,
+// plus three "-preview" pictures of how a phone shows them. It never writes
+// into assets/images itself. The four files there were copied from its
+// output by hand after the previews were approved (decision 15, 2026-12-07).
+// To change one, run this again, look at the result, then copy it over.
 //
 // The icon: a cobalt square with "L." in Fraunces Semibold, ivory, font size
 // 62 percent of the side, letter spacing -0.02em, centred the way the design

@@ -942,3 +942,35 @@ assert.strictEqual(M.planBadge("pro"), "Premium");
 assert.strictEqual(M.planBadge("free"), "Free");
 console.log("premium: prices, the yearly claims, benefits, terms and waitlist copy: 28/28 pass");
 }
+
+// ---- Narrow phones and large text: what stacks (Phase 8) ----
+{
+const L = loadTs("src/utils/reply-logic.ts");
+// The composer's two buttons: side by side from 390 wide, stacked below it.
+assert.strictEqual(L.composerActionsStacked(320), true);
+assert.strictEqual(L.composerActionsStacked(360), true, "both labels are cut at 360 side by side");
+assert.strictEqual(L.composerActionsStacked(375), true);
+assert.strictEqual(L.composerActionsStacked(389), true);
+assert.strictEqual(L.composerActionsStacked(390), false);
+assert.strictEqual(L.composerActionsStacked(402), false);
+assert.strictEqual(L.composerActionsStacked(430), false);
+assert.strictEqual(L.composerActionsStacked(402, 1.3), true, "larger text stacks them on a wide phone");
+assert.strictEqual(L.composerActionsStacked(430, 1), false);
+assert.strictEqual(L.composerActionsStacked(430, 0), false, "a missing text scale counts as standard");
+// Lovli's pick: one row of buttons from 375 wide, two rows below it.
+assert.strictEqual(L.pickActionsStacked(320), true);
+assert.strictEqual(L.pickActionsStacked(360), true);
+assert.strictEqual(L.pickActionsStacked(375), false);
+assert.strictEqual(L.pickActionsStacked(390), false);
+assert.strictEqual(L.pickActionsStacked(430), false);
+assert.strictEqual(L.pickActionsStacked(430, 1.35), true, "larger text takes two rows");
+// The pick up card: its buttons stack when "Continue with <name>" would not fit.
+assert.strictEqual(L.continueWithLabel("Aanya"), "Continue with Aanya");
+assert.strictEqual(L.pickupButtonsStacked(390, "Aanya"), false);
+assert.strictEqual(L.pickupButtonsStacked(430, "Aanya"), false);
+assert.strictEqual(L.pickupButtonsStacked(320, "Aanya"), true);
+assert.strictEqual(L.pickupButtonsStacked(360, "Aanya"), true);
+assert.strictEqual(L.pickupButtonsStacked(430, "Meenakshi Subramanian-Iyer"), true, "a long name stacks them at any width");
+assert.strictEqual(L.pickupButtonsStacked(430, "Aanya", 1.5), true, "larger text stacks them");
+console.log("narrow phones and large text: composer buttons, pick buttons, pick up card: 23/23 pass");
+}

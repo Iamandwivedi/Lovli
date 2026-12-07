@@ -26,7 +26,7 @@ import { useReplyDraft } from "@/src/context/ReplyDraftContext";
 import { useToast } from "@/src/context/ToastContext";
 import { deleteAllSavedData } from "@/src/lib/delete-data";
 import { haptic } from "@/src/lib/haptics";
-import { colors, fonts, textStyles } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 export default function PrivacyScreen() {
   const router = useRouter();
@@ -97,7 +97,7 @@ export default function PrivacyScreen() {
         contentContainerStyle={[styles.body, { paddingHorizontal: side }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.headline} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header">
           You decide what stays.
         </Text>
         <Text style={styles.intro}>{"Here's each kind of thing you share, and what happens to it."}</Text>

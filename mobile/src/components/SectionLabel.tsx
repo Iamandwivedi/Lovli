@@ -2,7 +2,7 @@
 // never uppercase. Sections sit 20 apart.
 import React from "react";
 import { StyleProp, StyleSheet, Text, TextStyle } from "react-native";
-import { colors, textStyles } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 type Props = {
   children: string;
@@ -11,7 +11,12 @@ type Props = {
 };
 
 export const SectionLabel: React.FC<Props> = ({ children, style, testID }) => (
-  <Text style={[styles.label, style]} accessibilityRole="header" testID={testID}>
+  <Text
+    maxFontSizeMultiplier={textScaleCap.heading}
+    style={[styles.label, style]}
+    accessibilityRole="header"
+    testID={testID}
+  >
     {children}
   </Text>
 );

@@ -342,6 +342,49 @@ export function sortByRecent(cards: MemoryCard[]): MemoryCard[] {
   });
 }
 
+/**
+ * Whether "Upload screenshot" and "Paste a message" stack in the composer.
+ *
+ * Side by side, each button is half the composer and needs about 157 wide
+ * for "Upload screenshot" (icon 17, label 13 / 600). That is reached at 390
+ * wide with standard text. Narrower than that, or with larger text, the
+ * labels would be cut, so the buttons stack.
+ */
+export const COMPOSER_ACTIONS_SIDE_BY_SIDE_FROM = 390;
+export const composerActionsStacked = (width: number, fontScale = 1): boolean =>
+  width / Math.max(1, fontScale || 1) < COMPOSER_ACTIONS_SIDE_BY_SIDE_FROM;
+
+/**
+ * Whether the buttons under Lovli's pick take two rows: "Copy reply" across
+ * the card, then "Edit" and regenerate under it.
+ *
+ * On one row the three need about 280 inside the card, which a 360 wide
+ * phone only just has. Below 375, or with larger text, "Copy reply" would be
+ * squeezed past its label, so they take two rows.
+ */
+export const PICK_ACTIONS_ONE_ROW_FROM = 375;
+export const pickActionsStacked = (width: number, fontScale = 1): boolean =>
+  width / Math.max(1, fontScale || 1) < PICK_ACTIONS_ONE_ROW_FROM;
+
+/** "Continue with Aanya", the first button on the pick up card. */
+export const continueWithLabel = (name: string): string => `Continue with ${name}`;
+
+/**
+ * Whether the pick up card's two buttons stack.
+ *
+ * Side by side, "Continue with Aanya" gets 1.4 parts of the row to
+ * "Someone new"'s 1. Its label is 14.5 / 600, about 7.8 wide per character.
+ * When the label would not fit in that share (a long name, a narrow phone,
+ * larger text), the buttons stack and each takes the full row.
+ */
+export function pickupButtonsStacked(width: number, name: string, fontScale = 1): boolean {
+  const side = width < 340 ? 16 : 20; // screen padding
+  const row = width - 2 * side - 2 * 16; // inside the card's padding
+  const room = ((row - 8) * 1.4) / 2.4 - 2 * 10 - 2; // its share, less padding and border
+  const label = continueWithLabel(name).length * 7.8 * Math.max(1, fontScale || 1);
+  return label > room;
+}
+
 export type HomeTopBlock = "none" | "example" | "pickup" | "chips";
 
 /**

@@ -5,7 +5,7 @@ import React from "react";
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useFocusRing } from "@/src/components/focus";
 import { haptic } from "@/src/lib/haptics";
-import { colors, fontFor, radius } from "@/src/theme";
+import { colors, fontFor, radius, textScaleCap } from "@/src/theme";
 
 export type SegmentOption<T extends string> = { value: T; label: string };
 
@@ -47,6 +47,7 @@ function Segment<T extends string>({
       ]}
     >
       <Text
+        maxFontSizeMultiplier={textScaleCap.control}
         style={[
           styles.label,
           { fontFamily: fontFor(option.label, selected ? "bold" : "medium") },

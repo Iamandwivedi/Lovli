@@ -22,7 +22,7 @@ import { Language, getTimezone, patchOnboarding, patchSettings } from "@/src/api
 import { DEFAULT_LANGUAGE, LANGUAGE_OPTIONS } from "@/src/constants/languages";
 import { track } from "@/src/lib/analytics";
 import { saveGoal } from "@/src/lib/user-prefs";
-import { colors, textStyles } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 const HELP_TOPICS = [
   "Replying to texts",
@@ -85,7 +85,7 @@ export default function OnboardingScreen() {
         rightLink={{ label: "Skip", onPress: () => finish(true), testID: "onboarding-skip-button" }}
       />
       <View style={[styles.body, { paddingHorizontal: side }]}>
-        <Text style={styles.headline} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header">
           Make it yours.
         </Text>
         <Text style={styles.sub}>

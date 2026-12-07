@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](../../docs/CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 > **Superseded by [DESIGN_SYSTEM_V2_DARK.md](./DESIGN_SYSTEM_V2_DARK.md)** — the V2 dark "Coach" redesign is the current design system.
 
 

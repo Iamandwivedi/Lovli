@@ -22,7 +22,7 @@ import { useReplyDraft } from "@/src/context/ReplyDraftContext";
 import { useOnline } from "@/src/hooks/useOnline";
 import { lastChatLine, personPills } from "@/src/utils/people-logic";
 import { sortByRecent, stageLine } from "@/src/utils/reply-logic";
-import { colors, fontFor, fonts, layout, radius, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
 const PersonCard: React.FC<{ card: MemoryCard; lastUsed?: string; onPress: () => void }> = ({
   card,
@@ -120,7 +120,7 @@ export default function PeopleScreen() {
     >
       <View style={styles.header}>
         <View style={styles.headerTexts}>
-          <Text style={styles.h1} accessibilityRole="header">
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
             Your people
           </Text>
           <Text style={styles.subline}>The little things that matter.</Text>

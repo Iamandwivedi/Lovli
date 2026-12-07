@@ -32,6 +32,11 @@ type RowProps = {
   subtitle?: string;
   /** Value on the right, 14.5 in secondary text. */
   value?: string;
+  /**
+   * How many lines the value may take. One by default. Rows that show text
+   * the user typed pass more, so a long answer wraps instead of being cut.
+   */
+  valueNumberOfLines?: number;
   /** Leading icon, 20 in secondary text. */
   icon?: IconName;
   /** Trailing chevron-right. Defaults to true when the row is pressable. */
@@ -60,6 +65,7 @@ export const ListRow: React.FC<RowProps> = ({
   onPress,
   minHeight = 56,
   titleNumberOfLines,
+  valueNumberOfLines = 1,
   testID,
   accessibilityLabel,
 }) => {
@@ -79,7 +85,10 @@ export const ListRow: React.FC<RowProps> = ({
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {value ? (
-        <Text style={styles.valueText} numberOfLines={1}>
+        <Text
+          style={[styles.valueText, valueNumberOfLines > 1 && styles.valueWrapping]}
+          numberOfLines={valueNumberOfLines}
+        >
           {value}
         </Text>
       ) : null}
@@ -127,4 +136,5 @@ const styles = StyleSheet.create({
   texts: { flex: 1, minWidth: 0 },
   subtitle: { ...textStyles.secondarySmall, color: colors.textSecondary, marginTop: 2 },
   valueText: { fontFamily: textStyles.secondary.fontFamily, fontSize: 14.5, lineHeight: 20, color: colors.textSecondary, maxWidth: "45%" },
+  valueWrapping: { maxWidth: "58%", textAlign: "right" },
 });

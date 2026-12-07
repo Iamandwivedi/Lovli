@@ -52,7 +52,7 @@ import {
   timelineLine,
 } from "@/src/utils/people-logic";
 import { PendingGuess, stageLine } from "@/src/utils/reply-logic";
-import { colors, fontFor, fonts, textStyles } from "@/src/theme";
+import { colors, fontFor, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 const GUESS_NOTE = "A guess from your chats, not a fact. It's only saved if you keep it.";
 const NOTES_OFF = "Off: nothing new is saved from replies";
@@ -225,7 +225,7 @@ export default function PersonProfile() {
         <View style={styles.header}>
           <Avatar name={name} id={card.id} size={64} />
           <View style={styles.headerTexts}>
-            <Text style={[styles.name, { fontFamily: fontFor(name, "bold") }]} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={[styles.name, { fontFamily: fontFor(name, "bold") }]} accessibilityRole="header">
               {name}
             </Text>
             {stage ? <Text style={[styles.stage, { fontFamily: fontFor(stage) }]}>{stage}</Text> : null}
@@ -263,7 +263,7 @@ export default function PersonProfile() {
             <SectionLabel>{aboutHeading(name)}</SectionLabel>
             <GroupedList>
               {about.map((row) => (
-                <ListRow key={row.title} title={row.title} value={row.value} />
+                <ListRow key={row.title} title={row.title} value={row.value} valueNumberOfLines={4} />
               ))}
             </GroupedList>
           </View>
