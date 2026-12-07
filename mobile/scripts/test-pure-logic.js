@@ -897,3 +897,48 @@ assert.strictEqual(T.savedToolMoment("what_should_i_do", "", "7 Dec", "2026-12-0
 assert.strictEqual(T.savedToolMoment("what_should_i_do", "", "7 Dec", "2026-12-07").detail, null);
 console.log("tools: saved moment: 3/3 pass");
 }
+
+// ---- Lovli Premium (5.10, decision 19) --------------------------------------------------
+{
+const M = loadTs("src/utils/premium-logic.ts");
+assert.deepStrictEqual(M.PREMIUM_PRICES, { yearly: 3499, monthly: 399 });
+assert.strictEqual(M.rupees(3499), "₹3,499");
+assert.strictEqual(M.rupees(399), "₹399");
+assert.strictEqual(M.rupees(291.58), "₹292");
+assert.strictEqual(M.rupees(12000), "₹12,000");
+assert.strictEqual(M.rupees(1005), "₹1,005");
+// The two claims on the yearly card follow from the two prices.
+assert.strictEqual(M.yearlySavingPercent(), 27, "3,499 against twelve months at 399");
+assert.strictEqual(M.savingBadge(), "Save 27%");
+assert.strictEqual(M.yearlyPerMonthLine(), "About ₹292 a month");
+assert.strictEqual(M.planPrice("yearly"), "₹3,499");
+assert.strictEqual(M.planPeriod("yearly"), "per year");
+assert.strictEqual(M.planPrice("monthly"), "₹399");
+assert.strictEqual(M.planPeriod("monthly"), "per month");
+assert.deepStrictEqual([...M.PREMIUM_BENEFITS], [
+  "Unlimited replies, every day",
+  "All six tools, as often as you like",
+  "Ask Lovli as often as you like",
+]);
+assert.ok(!M.PREMIUM_BENEFITS.some((b) => /notes for everyone|better ai|priority/i.test(b)), "no limit on people is sold, and no better AI claim");
+assert.strictEqual(M.TRIAL_BUTTON, "Start 7-day free trial");
+assert.strictEqual(
+  M.trialTerms("yearly"),
+  "Free for 7 days, then ₹3,499 a year. Renews every year until you cancel. Cancel anytime in Settings, under Subscription.",
+);
+assert.strictEqual(
+  M.trialTerms("monthly"),
+  "Free for 7 days, then ₹399 a month. Renews every month until you cancel. Cancel anytime in Settings, under Subscription.",
+);
+assert.strictEqual(M.WAITLIST_BUTTON, "Join the Premium waitlist");
+assert.strictEqual(M.WAITLIST_LINE, "Premium isn't open yet. Join the list and I'll tell you when it opens.");
+assert.ok(!/trial|renew|free for/i.test(M.WAITLIST_BUTTON + M.WAITLIST_LINE), "no trial or renewal wording while payments are off");
+assert.strictEqual(M.planSpoken("yearly"), "Yearly. ₹3,499 per year. Save 27%. About ₹292 a month.");
+assert.strictEqual(M.planSpoken("monthly"), "Monthly. ₹399 per month.");
+assert.strictEqual(M.planStatusLine("free"), "You're on the free plan");
+assert.strictEqual(M.planStatusLine(undefined), "You're on the free plan");
+assert.strictEqual(M.planStatusLine("pro"), "You're on Premium");
+assert.strictEqual(M.planBadge("pro"), "Premium");
+assert.strictEqual(M.planBadge("free"), "Free");
+console.log("premium: prices, the yearly claims, benefits, terms and waitlist copy: 28/28 pass");
+}

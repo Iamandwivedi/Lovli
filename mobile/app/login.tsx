@@ -24,9 +24,8 @@ import { authDraft } from "@/src/lib/auth-draft";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
 import { EMAIL_ERROR, isFullEmail } from "@/src/utils/validation";
 import { colors, fonts, textStyles } from "@/src/theme";
+import { PRIVACY_URL, TERMS_URL } from "@/src/constants/links";
 
-const TERMS_URL = "https://app.lovli.in/terms";
-const PRIVACY_URL = "https://app.lovli.in/privacy";
 
 type Step = "email" | "password";
 
