@@ -696,6 +696,13 @@ Approved defaults from the Phase 0 report:
 - Aman adds the Google logo file before Phase 2.
 - The backend fix for abandoned and timed out requests is a separate branch off main. It is not part of `ivory-cobalt`.
 
+What the backend fix asks of the mobile branch (from its hand-over note, read 2026-12-06):
+
+- Phase 3. Cancel must abort the HTTP request itself, with an `AbortController` signal on the call. Leaving the Writing screen is not enough: the backend only skips the count when the connection closes.
+- Phase 4. `askLovli` in `src/api/endpoints.ts` adds `client_local_date: getClientLocalDate()` to the request body, as the other three calls already do. The field is optional on the server.
+- After the fix the server counts only on a 200, answers a slow model with its usual 503 at 45 seconds, and skips the count when the client has gone. One gap stays: a connection that drops just after the model answers is still counted. So rule 7 above stands as written, and the count after a cancel or a timeout is read from `/usage`, never assumed.
+- Until the backend fixes it, two invalid model answers in a row give a bare 500 with a plain text body. The Phase 3 error handling must cope with a body that is not JSON. It shows "Something went wrong".
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.

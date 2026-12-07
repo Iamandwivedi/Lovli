@@ -96,6 +96,7 @@ export default function RootLayout() {
                 {/* Entry points that are replaced, never pushed: a fade reads
                     better than a push from nowhere. */}
                 <Stack.Screen name="index" options={{ animation: "fade" }} />
+                <Stack.Screen name="welcome" options={{ animation: "fade" }} />
                 <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
                 <Stack.Screen name="paywall" options={{ presentation: "modal" }} />
               </Stack>

@@ -102,6 +102,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 16,
     color: colors.brand,
-    marginBottom: 6,
+    marginBottom: 4,
   },
 });

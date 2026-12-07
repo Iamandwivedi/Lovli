@@ -38,6 +38,17 @@ type Props = {
 
 const TAB_SCREEN_BOTTOM = 16;
 
+/**
+ * The side padding for the current window: 20 for a normal screen, 24 for a
+ * brand screen, and 16 for either on a 320 wide phone. For screens that pass
+ * `padding="none"` so a TitleBar can sit at its own 10, then pad the body.
+ */
+export const useSidePadding = (kind: "screen" | "brand" = "screen"): number => {
+  const { width } = useWindowDimensions();
+  if (width < layout.narrowWidth) return layout.screenPaddingNarrow;
+  return kind === "brand" ? layout.brandPadding : layout.screenPadding;
+};
+
 export const Screen: React.FC<Props> = ({
   children,
   scroll = true,
@@ -52,15 +63,8 @@ export const Screen: React.FC<Props> = ({
   testID,
 }) => {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const side =
-    padding === "none"
-      ? 0
-      : width < layout.narrowWidth
-        ? layout.screenPaddingNarrow
-        : padding === "brand"
-          ? layout.brandPadding
-          : layout.screenPadding;
+  const padded = useSidePadding(padding === "brand" ? "brand" : "screen");
+  const side = padding === "none" ? 0 : padded;
   // On a tab screen the bar below already sits above the home indicator.
   const bottomPad = bottomTabSpacing ? TAB_SCREEN_BOTTOM : Math.max(insets.bottom, 16);
   const topPad = noTopInset ? 0 : insets.top;

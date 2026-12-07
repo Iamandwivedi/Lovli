@@ -121,3 +121,23 @@ assert.strictEqual(avatarInitial(""), "?");
 assert.strictEqual(avatarInitial(null), "?");
 assert.strictEqual(avatarInitial("आन्या"), "आ", "Devanagari first letter");
 console.log("avatarTone + avatarInitial: 10/10 pass");
+
+// ---- validation: the email check on the sign in screen ------------------------
+const { isFullEmail } = loadTs("src/utils/validation.ts");
+const emails = [
+  ["you@example.com", true],
+  ["  you@example.com  ", true],
+  ["first.last+tag@sub.example.in", true],
+  ["aman@", false],
+  ["aman@example", false],
+  ["@example.com", false],
+  ["aman example@x.com", false],
+  ["aman@example.c", false],
+  ["", false],
+  [null, false],
+];
+for (const [value, want] of emails) {
+  assert.strictEqual(isFullEmail(value), want, `isFullEmail(${JSON.stringify(value)})`);
+}
+console.log(`isFullEmail: ${emails.length}/${emails.length} pass`);
+

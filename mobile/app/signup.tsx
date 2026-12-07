@@ -1,26 +1,35 @@
-// Signup screen.
-import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// Sign up. Reached from the password step of the sign in screen, with the
+// email already typed there filled in. All logic is unchanged.
+import React, { useRef, useState } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Screen } from "@/src/components/Screen";
-import { LovliLogo } from "@/src/components/LovliLogo";
 import { Input } from "@/src/components/Input";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { GlassCard } from "@/src/components/GlassCard";
-import { GoogleSignIn } from "@/src/components/GoogleSignIn";
+import { Screen, useSidePadding } from "@/src/components/Screen";
+import { TitleBar } from "@/src/components/TitleBar";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
-import { colors, fontSize, space } from "@/src/theme/colors";
+import { authDraft } from "@/src/lib/auth-draft";
+import { colors, textStyles } from "@/src/theme";
 
 export default function SignupScreen() {
   const router = useRouter();
   const { signup } = useAuth();
   const toast = useToast();
+  const side = useSidePadding("brand");
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(authDraft.get());
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/login");
+  };
 
   const onSubmit = async () => {
     if (!name.trim()) {
@@ -38,6 +47,7 @@ export default function SignupScreen() {
     try {
       setLoading(true);
       await signup(name.trim(), email.trim(), password);
+      authDraft.clear();
       router.replace("/onboarding");
     } catch (err) {
       toast.error(extractErrorMessage(err, "Could not create your account."));
@@ -47,80 +57,72 @@ export default function SignupScreen() {
   };
 
   return (
-    <Screen testID="signup-page">
-      <View style={{ marginTop: space.xl, marginBottom: space.s }}>
-        <LovliLogo size={36} />
-      </View>
+    <Screen padding="none" contentStyle={styles.content} testID="signup-page">
+      <TitleBar onBack={goBack} backTestID="signup-back" />
+      <View style={[styles.body, { paddingHorizontal: side }]}>
+        <Text style={styles.h1} accessibilityRole="header">
+          Create your account
+        </Text>
 
-      <GlassCard padded>
-        <Text style={styles.h1}>Create your account</Text>
-        <Text style={styles.sub}>A clean place to keep your replies and memory cards.</Text>
-
-        <View style={{ gap: space.m, marginTop: space.l }}>
+        <View style={styles.fields}>
           <Input
             label="Name"
             placeholder="Your name"
             autoCapitalize="words"
             autoComplete="name"
+            textContentType="name"
+            returnKeyType="next"
             value={name}
             onChangeText={setName}
+            onSubmitEditing={() => emailRef.current?.focus()}
             inputTestID="signup-name-input"
           />
           <Input
+            ref={emailRef}
             label="Email"
-            placeholder="you@email.com"
+            placeholder="you@example.com"
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
             value={email}
             onChangeText={setEmail}
+            onSubmitEditing={() => passwordRef.current?.focus()}
             inputTestID="signup-email-input"
           />
           <Input
+            ref={passwordRef}
             label="Password"
             placeholder="At least 6 characters"
             secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="go"
             value={password}
             onChangeText={setPassword}
+            onSubmitEditing={onSubmit}
             inputTestID="signup-password-input"
           />
-          <PrimaryButton
-            label={loading ? "Creating account…" : "Create account"}
-            onPress={onSubmit}
-            loading={loading}
-            testID="signup-submit-button"
-          />
         </View>
-
-        <GoogleSignIn testID="signup-google-button" />
-
-        <View style={styles.bottomRow}>
-          <Text style={styles.muted}>Already have an account? </Text>
-          <Pressable onPress={() => router.replace("/login")} testID="signup-login-link">
-            <Text style={styles.link}>Sign in</Text>
-          </Pressable>
-        </View>
-      </GlassCard>
+        <PrimaryButton
+          label="Create account"
+          onPress={onSubmit}
+          loading={loading}
+          style={styles.cta}
+          testID="signup-submit-button"
+        />
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  h1: { color: colors.text, fontSize: 24, fontWeight: "700", letterSpacing: 0 },
-  sub: {
-    color: colors.textMuted,
-    fontSize: fontSize.base,
-    marginTop: 6,
-    lineHeight: 20,
-  },
-  bottomRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: space.xl,
-  },
-  muted: { color: colors.textMuted, fontSize: fontSize.base },
-  link: { color: colors.text, fontSize: fontSize.base, textDecorationLine: "underline" },
+  content: { flexGrow: 1, gap: 0 },
+  body: { flexGrow: 1, paddingBottom: 8 },
+  h1: { ...textStyles.h1, color: colors.text, marginTop: 8 },
+  fields: { marginTop: 28, gap: 16 },
+  cta: { marginTop: 16 },
 });
