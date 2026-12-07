@@ -29,9 +29,12 @@ export const RETENTION_BLOCKS: readonly RetentionBlock[] = [
     retention: "Kept until you delete your reply history",
   },
   {
+    // Reworded by Aman on 2026-12-07, once conversations moved onto the phone
+    // (decision 8): only the latest one is also held by the account, and
+    // logging out clears the rest.
     title: "Ask Lovli conversations",
-    line: "Kept so you can come back to them. Delete any time.",
-    retention: "Kept until you delete them",
+    line: "Kept on this phone so you can come back to them. Delete any time.",
+    retention: "On this phone until you log out or delete them. Your latest one stays with your account.",
   },
   {
     title: "People notes",

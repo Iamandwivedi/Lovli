@@ -419,3 +419,27 @@ assert.deepStrictEqual(legacy.messages.map((m) => m.id), ["m1", "l1-legacy-1"]);
 assert.strictEqual(A.conversationFromLegacy([], "l2"), null);
 assert.strictEqual(A.conversationFromLegacy("nope", "l3"), null);
 console.log("ask: sort, server thread matching, restore, legacy thread: 13/13 pass");
+
+// ---- The session check at launch: only a 401 signs anyone out -------------------
+const { sessionCheckFailure } = loadTs("src/utils/session-logic.ts");
+const sessionCases = [
+  // [what failed, the error as axios shapes it, expected]
+  ["the server answers 401", { response: { status: 401 } }, "refused"],
+  ["401 for an account that is gone", { response: { status: 401, data: { detail: "Account not found" } } }, "refused"],
+  ["no connection (no response at all)", { message: "Network Error", code: "ERR_NETWORK" }, "unreachable"],
+  ["a timeout", { message: "timeout of 60000ms exceeded", code: "ECONNABORTED" }, "unreachable"],
+  ["a server error", { response: { status: 500 } }, "unreachable"],
+  ["a gateway error", { response: { status: 502 } }, "unreachable"],
+  ["the server is busy", { response: { status: 503 } }, "unreachable"],
+  ["403", { response: { status: 403 } }, "unreachable"],
+  ["404", { response: { status: 404 } }, "unreachable"],
+  ["429", { response: { status: 429 } }, "unreachable"],
+  ["a 401 written as text is not a 401", { response: { status: "401" } }, "unreachable"],
+  ["a thrown string", "boom", "unreachable"],
+  ["nothing at all", undefined, "unreachable"],
+  ["null", null, "unreachable"],
+];
+for (const [what, err, expected] of sessionCases) {
+  assert.strictEqual(sessionCheckFailure(err), expected, `session check: ${what}`);
+}
+console.log(`session check at launch: ${sessionCases.length}/${sessionCases.length} pass`);

@@ -31,14 +31,21 @@ import { askStore } from "@/src/lib/ask-conversations";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
 import { identify, resetAnalytics, track } from "@/src/lib/analytics";
+import { sessionCheckFailure } from "@/src/utils/session-logic";
 
-type Status = "checking" | "authed" | "unauthed";
+// "onHold": a token is stored, but the launch check could not reach the
+// server. Nobody is signed out for that: the splash screen waits and retries.
+type Status = "checking" | "authed" | "unauthed" | "onHold";
 
 type AuthContextValue = {
   user: User | null;
   status: Status;
   isAuthed: boolean;
   isChecking: boolean;
+  /** The launch check could not reach the server. The session is kept. */
+  isOnHold: boolean;
+  /** Run the launch check again, from the splash screen's holding state. */
+  retrySession: () => Promise<User | null>;
   /** Account state restored from the cloud at sign-in (null until it lands). */
   bootstrap: Bootstrap | null;
   login: (email: string, password: string) => Promise<User>;
@@ -146,17 +153,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshMe = useCallback(async (): Promise<User | null> => {
-    try {
-      const token = await loadAuthToken();
-      if (!token) {
-        if (DEV_AUTO_LOGIN) {
-          const devUser = await tryDevAutoLogin();
-          if (devUser) return devUser;
-        }
-        setUser(null);
-        setStatus("unauthed");
-        return null;
+    const token = await loadAuthToken().catch(() => null);
+    if (!token) {
+      if (DEV_AUTO_LOGIN) {
+        const devUser = await tryDevAutoLogin();
+        if (devUser) return devUser;
       }
+      setUser(null);
+      setStatus("unauthed");
+      return null;
+    }
+    try {
       const me = await authMe();
       setUser(me);
       setStatus("authed");
@@ -166,13 +173,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       identify(me.id);
       hydrateFromAccount();
       return me;
-    } catch {
-      await setAuthToken(null);
-      setUser(null);
-      setStatus("unauthed");
+    } catch (err) {
+      if (sessionCheckFailure(err) === "refused") {
+        // Only a 401 ends the session. The forced sign out handler below has
+        // already cleared the phone. This makes sure of the token and state.
+        await setAuthToken(null);
+        setUser(null);
+        setStatus("unauthed");
+        return null;
+      }
+      // No connection, a timeout or a server error. The session may be fine,
+      // so the token stays where it is and the splash screen holds.
+      setStatus("onHold");
       return null;
     }
-  }, [tryDevAutoLogin]);
+  }, [hydrateFromAccount, tryDevAutoLogin]);
+
+  const retrySession = useCallback(() => {
+    setStatus("checking");
+    return refreshMe();
+  }, [refreshMe]);
 
   useEffect(() => {
     refreshMe();
@@ -324,6 +344,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status,
       isAuthed: status === "authed",
       isChecking: status === "checking",
+      isOnHold: status === "onHold",
+      retrySession,
       bootstrap,
       login,
       signup,
@@ -345,6 +367,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       deleteAccount,
       refreshMe,
+      retrySession,
       updateUser,
     ],
   );

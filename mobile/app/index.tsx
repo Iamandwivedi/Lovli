@@ -1,19 +1,34 @@
 // Splash: decides where to send the user. Solid ivory, the wordmark at 38
 // centred, and the loading dots 24 below it. No tagline, no icon image.
-import React, { useEffect } from "react";
+//
+// Holding state (9.1, decided after Phase 4). When a session is stored but
+// the launch check cannot reach the server, nobody is signed out. The splash
+// stays up with the wordmark, the offline banner and "Try again", and runs
+// the check again by itself when the connection returns.
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Banner } from "@/src/components/Banner";
 import { LoadingDots } from "@/src/components/LoadingDots";
 import { Wordmark } from "@/src/components/Wordmark";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors } from "@/src/theme";
+import { useOnline } from "@/src/hooks/useOnline";
+import { colors, layout } from "@/src/theme";
+
+// A retry with no connection fails at once. The dots stay this long anyway,
+// so a tap on "Try again" visibly does something.
+const MIN_RETRY_MS = 700;
 
 export default function Splash() {
-  const { isChecking, isAuthed, user } = useAuth();
+  const { isChecking, isAuthed, isOnHold, retrySession, user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const online = useOnline();
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
-    if (isChecking) return;
+    if (isChecking || isOnHold) return;
     if (!isAuthed) {
       router.replace("/welcome");
       return;
@@ -28,12 +43,53 @@ export default function Splash() {
     } else {
       router.replace("/(tabs)/reply");
     }
-  }, [isChecking, isAuthed, user, router]);
+  }, [isChecking, isOnHold, isAuthed, user, router]);
+
+  const busy = useRef(false);
+  const tryAgain = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRetrying(true);
+    try {
+      await Promise.all([retrySession(), new Promise((done) => setTimeout(done, MIN_RETRY_MS))]);
+    } finally {
+      busy.current = false;
+      setRetrying(false);
+    }
+  }, [retrySession]);
+
+  // The connection came back while holding: check again without being asked.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    const returned = online && !wasOnline.current;
+    wasOnline.current = online;
+    if (returned && isOnHold) tryAgain();
+  }, [online, isOnHold, tryAgain]);
+
+  const holding = isOnHold && !retrying;
 
   return (
-    <View style={styles.root} testID="splash-screen">
+    <View
+      style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      testID="splash-screen"
+    >
+      {/* Equal space above and below keeps the wordmark at the centre in both states. */}
+      <View style={styles.space} />
       <Wordmark size={38} />
-      <LoadingDots style={styles.dots} />
+      <View style={styles.space}>
+        {holding ? (
+          <Banner
+            variant="caution"
+            title="You're offline"
+            body="I'll be ready when you're back."
+            actions={[{ label: "Try again", onPress: tryAgain, testID: "splash-try-again" }]}
+            style={styles.banner}
+            testID="splash-offline-banner"
+          />
+        ) : (
+          <LoadingDots style={styles.dots} />
+        )}
+      </View>
     </View>
   );
 }
@@ -43,7 +99,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
     alignItems: "center",
-    justifyContent: "center",
+    paddingHorizontal: layout.brandPadding,
   },
+  space: { flex: 1, alignSelf: "stretch", alignItems: "center" },
   dots: { marginTop: 24 },
+  banner: { marginTop: 24, alignSelf: "stretch", maxWidth: layout.maxContentWidth },
 });

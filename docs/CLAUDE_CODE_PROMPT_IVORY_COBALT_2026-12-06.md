@@ -724,6 +724,18 @@ Decided after Phase 2 (2026-12-07):
    - The "replying to" quote on Your replies uses the last "Their message" block.
    - No backend change.
 
+Decided after Phase 4 (2026-12-07):
+
+1. What Lovli keeps, the Ask Lovli block. This replaces the line and the retention string above, because conversations now live on the phone (decision 8).
+   - Line: "Kept on this phone so you can come back to them. Delete any time."
+   - Retention: "On this phone until you log out or delete them. Your latest one stays with your account."
+2. A forced sign out (a 401 on a live session) clears the same device keys as logout, including the Ask Lovli conversations, and then leaves the signed in screens for the log in screen, as logout does.
+3. Launching with no connection never signs the user out.
+   - In the session check at launch the token is removed only when the server answers 401. On any other failure (no connection, a timeout, a server error) the token is kept.
+   - While it is kept, the splash screen holds: the wordmark, the caution banner "You're offline" / "I'll be ready when you're back.", and a "Try again" link button that runs the check again.
+   - The check also runs again by itself when the connection returns.
+   - The rule is `sessionCheckFailure` in `src/utils/session-logic.ts`, with a test in `scripts/test-pure-logic.js`.
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.
