@@ -1,6 +1,7 @@
 // Auth context — holds session state, token persisted in expo-secure-store.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
+import { router } from "expo-router";
 import {
   Bootstrap,
   authGoogleToken,
@@ -26,6 +27,7 @@ import {
   REPLY_LOCAL_KEY,
 } from "@/src/config/storage-keys";
 import { cancelAllNotifications, resyncNotificationsFromStorage } from "@/src/utils/notifications";
+import { askStore } from "@/src/lib/ask-conversations";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
 import { identify, resetAnalytics, track } from "@/src/lib/analytics";
@@ -109,8 +111,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * Pull the account's cloud state and replay it onto the device.
    *
    * This is what makes a reinstall or a new phone look like the old one:
-   * preferences, the onboarding goal, and the Ask Lovli thread all live on the
-   * server keyed to the account. Best-effort — a failure here must never block
+   * preferences, the onboarding goal, and the latest Ask Lovli conversation
+   * all live on the server keyed to the account. Best-effort — a failure here must never block
    * sign-in, since the app still works from whatever is cached locally.
    */
   const hydrateFromAccount = useCallback(async (): Promise<Bootstrap | null> => {
@@ -119,16 +121,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setBootstrap(data);
       setUser(data.user);
       await hydrateFromCloud(data.preferences);
-      if (data.ask_thread?.length) {
-        // The chat screen stores {id, role, text}; the wire format carries only
-        // {role, text}, so mint the ids it uses as React keys.
-        const restored = data.ask_thread.map((turn, i) => ({
-          id: `restored-${i}-${turn.role}`,
-          role: turn.role,
-          text: turn.text,
-        }));
-        await storage.setItem(ASK_THREAD_KEY, JSON.stringify(restored)).catch(() => {});
-      }
+      // The Ask Lovli thread in `data.ask_thread` is taken in by AskContext,
+      // which knows which conversations this phone already has.
       // Reminder schedules follow the restored preferences.
       resyncNotificationsFromStorage();
       return data;
@@ -254,6 +248,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       else await signOutGoogle();
       // Personal local data must not leak across accounts (PR-V2-4 carry-in fix).
       for (const key of LOCAL_SESSION_KEYS) await storage.removeItem(key);
+      // Ask Lovli conversations have one key each, so the store clears them.
+      await askStore.clear();
       await cancelAllNotifications();
     } finally {
       // Later events on this device must not be tied to the old account.
@@ -272,7 +268,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // exactly as on logout, so the next account to sign in here never inherits
   // the last one's preferences, notes switches, guesses or conversations.
   // A 401 that carried no session (a refused sign in) clears nothing.
+  //
+  // When it happens while the app is in use, the app also leaves the signed in
+  // screens for the log in screen, as logout does. At launch the splash screen
+  // is still deciding where to go, so nothing is navigated from here.
   const forcedSignOut = useRef(false);
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   useEffect(() => {
     setUnauthorizedHandler((hadSession) => {
       if (!hadSession) {
@@ -283,10 +287,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (forcedSignOut.current) return; // several requests can fail at once
       forcedSignOut.current = true;
+      const wasSignedIn = statusRef.current === "authed";
       clearLocalSession()
         .catch(() => {})
         .finally(() => {
           forcedSignOut.current = false;
+          if (!wasSignedIn) return;
+          try {
+            // The tabs must not stay in the stack, one back swipe away.
+            if (router.canDismiss()) router.dismissAll();
+            router.replace("/login");
+          } catch {
+            // Navigation is not ready: the splash screen routes instead.
+          }
         });
     });
   }, [clearLocalSession]);

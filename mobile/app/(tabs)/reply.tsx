@@ -27,7 +27,7 @@ import { PersonContextChip } from "@/src/components/PersonChip";
 import { Screen } from "@/src/components/Screen";
 import { SectionLabel } from "@/src/components/SectionLabel";
 import { useFocusRing } from "@/src/components/focus";
-import { DailyLimitSheet } from "@/src/components/reply/DailyLimitSheet";
+import { DailyLimitHost } from "@/src/components/reply/DailyLimitHost";
 import { LanguageSheet } from "@/src/components/reply/LanguageSheet";
 import { PersonSheet } from "@/src/components/reply/PersonSheet";
 import { languageLabel } from "@/src/constants/languages";
@@ -403,15 +403,7 @@ export default function ReplyScreen() {
         value={draft.language}
         onChange={draft.setLanguage}
       />
-      <DailyLimitSheet
-        visible={draft.limitOpen}
-        limit={draft.usage.daily_limit}
-        onClose={draft.closeLimit}
-        onSeePremium={() => {
-          draft.closeLimit();
-          router.push({ pathname: "/paywall", params: { source: "limit" } });
-        }}
-      />
+      <DailyLimitHost />
     </Screen>
   );
 }

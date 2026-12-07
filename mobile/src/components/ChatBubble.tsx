@@ -18,6 +18,8 @@ type Props = {
   variant?: Variant;
   /** Incoming only: the bubble sits inside a white card, so it turns ivory. */
   onCard?: boolean;
+  /** The parent already limits the width, so the bubble may fill it. */
+  fill?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -28,6 +30,7 @@ export const ChatBubble: React.FC<Props> = ({
   text,
   variant = "incoming",
   onCard = false,
+  fill = false,
   style,
   testID,
 }) => {
@@ -38,6 +41,7 @@ export const ChatBubble: React.FC<Props> = ({
       <View
         style={[
           styles.bubble,
+          fill && styles.fill,
           variant === "incoming" && styles.incoming,
           variant === "incoming" && onCard && styles.incomingOnCard,
           variant === "pick" && styles.pick,
@@ -63,6 +67,7 @@ const styles = StyleSheet.create({
   alignLeft: { alignItems: "flex-start" },
   alignRight: { alignItems: "flex-end" },
   bubble: { maxWidth: "82%", paddingVertical: 11, paddingHorizontal: 15 },
+  fill: { maxWidth: "100%" },
   incoming: {
     backgroundColor: colors.surface,
     borderWidth: 1,

@@ -235,6 +235,9 @@ export const askLovli = async (
     message,
     history,
     person_id: personId ?? null,
+    // The phone's own date, as the other generation calls send it, so the
+    // daily count resets on the user's day and not on a guess.
+    client_local_date: getClientLocalDate(),
   });
   return cleanDashesDeep(data);
 };

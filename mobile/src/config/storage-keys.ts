@@ -1,5 +1,11 @@
 // Shared AsyncStorage keys (cleared on logout / data-deletion flows).
+// The single Ask Lovli thread of earlier builds. Nothing writes it any more:
+// it is read once, turned into a conversation, and removed.
 export const ASK_THREAD_KEY = "lovli_ask_thread";
+// Ask Lovli conversations on this phone: an index ({ ids, serverId }) and one
+// key per conversation. Cleared through askStore.clear(), never one by one.
+export const ASK_CONVERSATIONS_KEY = "lovli_ask_conversations";
+export const ASK_CONVERSATION_PREFIX = "lovli_ask_conversation:";
 // Pending Ask Lovli context (e.g. "Ask Lovli about this" from Decode) —
 // consumed and removed when the Ask Lovli tab gains focus.
 export const ASK_PENDING_KEY = "lovli_ask_pending";

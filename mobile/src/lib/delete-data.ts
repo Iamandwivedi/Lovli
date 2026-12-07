@@ -9,7 +9,8 @@ import {
   deleteMemoryCard,
   listMemoryCards,
 } from "@/src/api/endpoints";
-import { ASK_PENDING_KEY, ASK_THREAD_KEY } from "@/src/config/storage-keys";
+import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
+import { askStore } from "@/src/lib/ask-conversations";
 import { readNotesPrefs, writeNotesPrefs } from "@/src/lib/notes-prefs";
 import { clearAllPendingGuesses } from "@/src/lib/pending-guesses";
 import { forgetPeopleLocally } from "@/src/lib/reply-local";
@@ -25,7 +26,7 @@ export async function deleteAllSavedData(): Promise<void> {
   // The Ask Lovli thread lives on the server, so clearing it here alone
   // would bring it straight back at the next sign in.
   await deleteAskThread();
-  await storage.removeItem(ASK_THREAD_KEY);
+  await askStore.clear(); // every conversation kept on this phone
   await storage.removeItem(ASK_PENDING_KEY);
   // What this phone remembers about the people who are now gone.
   await clearAllPendingGuesses();

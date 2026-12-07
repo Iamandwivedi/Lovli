@@ -9,6 +9,7 @@ import { Input } from "@/src/components/Input";
 import { Chip } from "@/src/components/Chip";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { SecondaryButton } from "@/src/components/SecondaryButton";
+import { useAsk } from "@/src/context/AskContext";
 import { useToast } from "@/src/context/ToastContext";
 import {
   MemoryCard,
@@ -57,6 +58,7 @@ type Props = {
 export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
   const router = useRouter();
   const toast = useToast();
+  const ask = useAsk();
   const [form, setForm] = useState<MemoryCardInput>(EMPTY);
   const [loading, setLoading] = useState(mode === "edit");
   const [saving, setSaving] = useState(false);
@@ -136,6 +138,7 @@ export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
         // pending context unreadable — drop it
         await storage.removeItem(ASK_PENDING_KEY);
       }
+      ask.forgetPerson(id); // Ask Lovli conversations stop using their notes
       resyncNotificationsFromStorage(); // their reminders cancel too
       setConfirmOpen(false);
       toast.success("Deleted. They're out of your Memory.");

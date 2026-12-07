@@ -20,6 +20,7 @@ import {
   NotoSansDevanagari_400Regular,
   NotoSansDevanagari_600SemiBold,
 } from "@expo-google-fonts/noto-sans-devanagari";
+import { AskProvider } from "@/src/context/AskContext";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { ReplyDraftProvider } from "@/src/context/ReplyDraftContext";
 import { ToastProvider } from "@/src/context/ToastContext";
@@ -91,6 +92,7 @@ export default function RootLayout() {
             {/* Above the Stack, so the reply draft and its request outlive
                 any one screen. */}
             <ReplyDraftProvider>
+            <AskProvider>
             <AppLockGate>
               <StatusBar style="dark" />
               <ScreenTracker />
@@ -110,6 +112,7 @@ export default function RootLayout() {
                 <Stack.Screen name="paywall" options={{ presentation: "modal" }} />
               </Stack>
             </AppLockGate>
+            </AskProvider>
             </ReplyDraftProvider>
           </ToastProvider>
         </AuthProvider>

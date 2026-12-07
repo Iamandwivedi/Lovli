@@ -335,3 +335,87 @@ const added = R.addPendingGuesses(
 assert.deepStrictEqual(added.map((g) => g.text), ["Has a dog", "Likes chai"], "skips saved facts and repeats");
 assert.strictEqual(R.addPendingGuesses([], [], [], nowG).length, 0);
 console.log("pending guesses: 3/3 pass");
+
+// ---- Ask Lovli (spec 5.7, decisions 8 and 9) -------------------------------------
+const A = loadTs("src/utils/ask-logic.ts");
+
+assert.strictEqual(A.conversationTitle("  Am I\n overthinking   this?  "), "Am I overthinking this?");
+assert.strictEqual(A.conversationTitle("x".repeat(200)).length, 80, "clipped to one short line");
+
+const msgs = [
+  { id: "1", role: "user", text: "She replied after 2 days" },
+  { id: "2", role: "lovli", text: "A little, and that's normal.\n\nOne short reply isn't a pattern." },
+  { id: "3", role: "user", text: "Should I ask her out?", failed: true },
+  { id: "4", role: "user", text: "Or wait?" },
+];
+assert.deepStrictEqual(
+  A.historyFor(msgs),
+  [
+    { role: "user", text: "She replied after 2 days" },
+    { role: "lovli", text: "A little, and that's normal.\n\nOne short reply isn't a pattern." },
+    { role: "user", text: "Or wait?" },
+  ],
+  "a failed message is never sent as history",
+);
+assert.strictEqual(A.historyFor(msgs, "4").length, 2, "the message being retried is left out");
+assert.deepStrictEqual(A.splitParagraphs(msgs[1].text), ["A little, and that's normal.", "One short reply isn't a pattern."]);
+assert.strictEqual(A.latestAnswerId(msgs), "2", "the pill stays under the latest answer after a failed message");
+assert.strictEqual(A.latestAnswerId(msgs.slice(0, 1)), null, "no pill before Lovli has answered");
+console.log("ask: title, history, paragraphs, latest answer: 6/6 pass");
+
+const nowA = new Date(2026, 11, 7, 15, 0, 0); // 7 Dec 2026, 3pm local
+const at = (y, m, d, h = 12) => new Date(y, m, d, h).toISOString();
+const days = [
+  [at(2026, 11, 7, 1), "Today"],
+  [at(2026, 11, 6, 23), "Yesterday"],
+  [at(2026, 11, 4), "3 days ago"],
+  [at(2026, 11, 1), "6 days ago"],
+  [at(2026, 10, 30), "Last week"],
+  [at(2026, 10, 22), "2 weeks ago"],
+  [at(2026, 10, 1), "Last month"],
+  [at(2026, 8, 1), "3 months ago"],
+  [at(2026, 11, 9), ""],
+  [null, ""],
+  ["not a date", ""],
+];
+for (const [iso, want] of days) assert.strictEqual(A.relativeDayLabel(iso, nowA), want, `relativeDayLabel(${iso})`);
+assert.strictEqual(A.conversationSubtitle("Aanya", at(2026, 11, 7), nowA), "About Aanya · Today");
+assert.strictEqual(A.conversationSubtitle(null, at(2026, 10, 30), nowA), "No one in particular · Last week");
+assert.strictEqual(A.conversationSubtitle(null, null, nowA), "No one in particular", "no date when it is not known");
+console.log(`ask: relativeDayLabel ${days.length}/${days.length} pass, subtitle 3/3 pass`);
+
+const conv = (id, updatedAt, messages = []) => ({ id, title: id, personId: null, messages, createdAt: updatedAt, updatedAt });
+assert.deepStrictEqual(
+  A.sortConversations([conv("old", at(2026, 10, 1)), conv("unknown", null), conv("new", at(2026, 11, 7))]).map((c) => c.id),
+  ["new", "old", "unknown"],
+);
+const serverTurns = [
+  { role: "user", text: "She replied after 2 days" },
+  { role: "lovli", text: "A little, and that's normal." },
+];
+const local = [
+  conv("a", at(2026, 11, 1), [{ id: "x", role: "lovli", text: "Something else entirely." }]),
+  conv("b", at(2026, 11, 5), [
+    { id: "y", role: "user", text: "She replied after 2 days" },
+    { id: "z", role: "lovli", text: " A little, and that's normal. " },
+    { id: "w", role: "user", text: "ok", failed: true },
+  ]),
+];
+assert.strictEqual(A.findServerConversation(local, serverTurns), "b", "matched by Lovli's last answer");
+assert.strictEqual(A.findServerConversation(local.slice(0, 1), serverTurns), null, "the phone does not have it");
+assert.strictEqual(A.findServerConversation(local, []), null);
+const restored = A.conversationFromServer(serverTurns, "r1");
+assert.strictEqual(restored.title, "She replied after 2 days");
+assert.strictEqual(restored.messages.length, 2);
+assert.strictEqual(restored.personId, null);
+assert.strictEqual(restored.updatedAt, null, "no invented date for a restored conversation");
+assert.strictEqual(A.findServerConversation([restored], serverTurns), "r1", "a restored conversation is found again, never added twice");
+const legacy = A.conversationFromLegacy(
+  [{ id: "m1", role: "user", text: "hi" }, { role: "lovli", text: "hey" }, { role: "system", text: "x" }, { role: "user", text: "  " }],
+  "l1",
+);
+assert.strictEqual(legacy.title, "hi");
+assert.deepStrictEqual(legacy.messages.map((m) => m.id), ["m1", "l1-legacy-1"]);
+assert.strictEqual(A.conversationFromLegacy([], "l2"), null);
+assert.strictEqual(A.conversationFromLegacy("nope", "l3"), null);
+console.log("ask: sort, server thread matching, restore, legacy thread: 13/13 pass");

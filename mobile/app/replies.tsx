@@ -7,16 +7,16 @@
 // show, so it goes back to Reply home, where the input is still in the
 // composer. A failed change to replies that are already on screen keeps them
 // here and shows the banner above them.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { getClientLocalDate, patchMemoryCard, postFeedback } from "@/src/api/endpoints";
 import { extractErrorMessage } from "@/src/api/client";
 import { Banner } from "@/src/components/Banner";
 import { Screen, useSidePadding } from "@/src/components/Screen";
 import { TitleBar } from "@/src/components/TitleBar";
-import { DailyLimitSheet } from "@/src/components/reply/DailyLimitSheet";
+import { DailyLimitHost } from "@/src/components/reply/DailyLimitHost";
 import { RepliesView } from "@/src/components/reply/RepliesView";
 import { WritingView } from "@/src/components/reply/WritingView";
 import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
@@ -48,14 +48,6 @@ export default function RepliesScreen() {
   const draft = useReplyDraft();
   const side = useSidePadding();
   const { status, result, meta, writingFor } = draft;
-
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
 
   // Nothing to draw: the first request failed or was cancelled, or the route
   // was opened cold. Reply home has the input, and the banner if there is one.
@@ -286,15 +278,7 @@ export default function RepliesScreen() {
         />
       </ScrollView>
 
-      <DailyLimitSheet
-        visible={focused && draft.limitOpen}
-        limit={draft.usage.daily_limit}
-        onClose={draft.closeLimit}
-        onSeePremium={() => {
-          draft.closeLimit();
-          router.push({ pathname: "/paywall", params: { source: "limit" } });
-        }}
-      />
+      <DailyLimitHost />
     </Screen>
   );
 }

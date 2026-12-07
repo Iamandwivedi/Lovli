@@ -23,6 +23,8 @@ type ContextProps = {
   lead?: string;
   /** Shown beside the chip, for example "Using what you saved about her". */
   caption?: string;
+  /** The Ask Lovli pill: avatar 30 and 12 on the right, where Reply has 32 and 14. */
+  compact?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -35,6 +37,7 @@ export const PersonContextChip: React.FC<ContextProps> = ({
   personId,
   lead = "Texting",
   caption,
+  compact = false,
   onPress,
   style,
   testID,
@@ -49,12 +52,17 @@ export const PersonContextChip: React.FC<ContextProps> = ({
         accessibilityRole="button"
         accessibilityLabel={caption ? `${spoken}. ${caption}` : spoken}
         {...focusProps}
-        style={({ pressed }) => [styles.contextChip, pressed && styles.pressed, ringStyle]}
+        style={({ pressed }) => [
+          styles.contextChip,
+          compact && styles.contextChipCompact,
+          pressed && styles.pressed,
+          ringStyle,
+        ]}
       >
         {name ? (
-          <Avatar name={name} id={personId} size={32} />
+          <Avatar name={name} id={personId} size={compact ? 30 : 32} />
         ) : (
-          <View style={styles.nobody}>
+          <View style={[styles.nobody, compact && styles.nobodyCompact]}>
             <Icon name="user" size={16} color={colors.textSecondary} />
           </View>
         )}
@@ -128,6 +136,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     flexShrink: 1,
   },
+  contextChipCompact: { paddingRight: 12 },
+  nobodyCompact: { width: 30, height: 30, borderRadius: 15 },
   nobody: {
     width: 32,
     height: 32,
