@@ -15,13 +15,17 @@ The service NEVER exposes the API key. It is read from process env only.
 """
 from __future__ import annotations
 
+import asyncio
+import contextvars
+import functools
 import json
 import logging
+import math
 import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Awaitable, Callable, Optional, TypeVar
 
 logger = logging.getLogger("lovli.llm")
 
@@ -53,6 +57,25 @@ ALLOWED_CLAUDE_EFFORTS = ("low", "medium", "high")
 # rejects that value, so it is only sent to these. Matched as a substring so a
 # platform prefix or suffix on the id does not matter.
 _BETWEEN_TOOLS_MODELS = ("sonnet-5-5",)
+
+# ---- Time budget for the model step of one request --------------------------
+# The mobile app stops waiting for a request after 60 seconds
+# (mobile/src/api/client.ts). Whatever a request does with the model has to
+# end before that, so a slow call comes back as the usual "try again" answer
+# while the app is still listening, with nothing stored and nothing counted.
+#
+# This is the ONE number for that. It covers the whole model step of a
+# request: the first call, an SDK retry, the stricter second call after a bad
+# JSON answer, and the Emergent fallback. They share it, they do not get one
+# each. Overridable with LLM_BUDGET_SECONDS. Keep it below the app's 60.
+DEFAULT_LLM_BUDGET_SECONDS = 45.0
+
+# The Anthropic SDK retries a failed request twice by default, and by default
+# waits up to ten minutes on each try. One retry is kept, because an
+# overloaded or dropped request fails within a second and usually works the
+# second time. The budget above is what limits the time, not this number.
+ANTHROPIC_MAX_RETRIES = 1
+ANTHROPIC_CONNECT_TIMEOUT_SECONDS = 5.0
 
 
 def _claude_effort() -> str:
@@ -653,6 +676,76 @@ class LovliLlmError(RuntimeError):
     """Raised when generation fails after retries (caller should map to 503)."""
 
 
+# ---- Time budget -------------------------------------------------------------
+
+def _llm_budget_seconds() -> float:
+    """Seconds one request may spend on the model: LLM_BUDGET_SECONDS if usable."""
+    raw = (os.environ.get("LLM_BUDGET_SECONDS") or "").strip()
+    if not raw:
+        return DEFAULT_LLM_BUDGET_SECONDS
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = math.nan
+    if not (math.isfinite(seconds) and seconds > 0):
+        logger.warning(
+            "LLM_BUDGET_SECONDS=%r is not a positive number of seconds, using %g",
+            raw, DEFAULT_LLM_BUDGET_SECONDS,
+        )
+        return DEFAULT_LLM_BUDGET_SECONDS
+    return seconds
+
+
+# When the budget of the request being handled runs out, on the
+# time.monotonic() clock. None when no budget is running. Each request runs in
+# its own task, so each sees only its own value.
+_BUDGET_ENDS_AT: contextvars.ContextVar[Optional[float]] = contextvars.ContextVar(
+    "lovli_llm_budget_ends_at", default=None
+)
+
+_T = TypeVar("_T")
+
+
+def _budget_seconds_left() -> float:
+    ends_at = _BUDGET_ENDS_AT.get()
+    if ends_at is None:
+        return _llm_budget_seconds()
+    return ends_at - time.monotonic()
+
+
+async def _within_budget(what: str, work: Callable[[], Awaitable[_T]]) -> _T:
+    """Run `work()`, and stop it with LovliLlmError when the budget runs out.
+
+    The outermost call starts the clock. A call made inside another one (the
+    direct Anthropic request inside generate_replies, say) shares that clock
+    instead of starting its own, which is how the second request after a bad
+    JSON answer only gets what the first one left.
+    """
+    if _BUDGET_ENDS_AT.get() is not None:
+        return await work()
+    budget = _llm_budget_seconds()
+    token = _BUDGET_ENDS_AT.set(time.monotonic() + budget)
+    try:
+        return await asyncio.wait_for(work(), timeout=budget)
+    except asyncio.TimeoutError as e:
+        raise LovliLlmError(
+            f"{what} timed out: no answer from the model within {budget:g} seconds "
+            "(LLM_BUDGET_SECONDS)"
+        ) from e
+    finally:
+        _BUDGET_ENDS_AT.reset(token)
+
+
+def _budgeted(what: str):
+    """Give a public generation function the time budget described above."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        async def bounded(*args, **kwargs):
+            return await _within_budget(what, lambda: fn(*args, **kwargs))
+        return bounded
+    return wrap
+
+
 def _resolve_provider() -> str:
     explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
     if explicit == "auto":
@@ -670,8 +763,13 @@ async def _anthropic_text(
     The only place a direct request is built, so the four callers (replies,
     Ask Lovli, decode, features) cannot drift apart. `what` names the caller
     in logs and errors. Never logs prompt or answer text, only metadata.
+
+    Bounded by the request's time budget (DEFAULT_LLM_BUDGET_SECONDS): it
+    waits for what is left of the budget and no longer. Called on its own,
+    as scripts/smoke_llm.py does, it gets a full budget to itself.
     """
-    from anthropic import AsyncAnthropic  # local import to keep import-time light
+    import httpx  # local imports to keep import-time light
+    from anthropic import AsyncAnthropic
 
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
@@ -690,12 +788,31 @@ async def _anthropic_text(
     if thinking is not None:
         params["thinking"] = thinking
 
-    client = AsyncAnthropic(api_key=api_key)
+    async def _send():
+        seconds_left = _budget_seconds_left()
+        if seconds_left <= 0:
+            raise LovliLlmError(
+                f"anthropic {what} timed out: the time budget was spent before "
+                "this request could be sent (LLM_BUDGET_SECONDS)"
+            )
+        # The SDK's own defaults are a 10 minute wait and 2 retries. The wait
+        # is cut to what is left of the budget, so the HTTP request itself
+        # ends too, and _within_budget stops the tries as a whole.
+        client = AsyncAnthropic(
+            api_key=api_key,
+            timeout=httpx.Timeout(
+                seconds_left,
+                connect=min(ANTHROPIC_CONNECT_TIMEOUT_SECONDS, seconds_left),
+            ),
+            max_retries=ANTHROPIC_MAX_RETRIES,
+        )
+        try:
+            return await client.messages.create(**params)
+        except Exception as e:  # network / 4xx / 5xx
+            raise LovliLlmError(f"anthropic call failed: {e}") from e
+
     started = time.monotonic()
-    try:
-        msg = await client.messages.create(**params)
-    except Exception as e:  # network / 4xx / 5xx
-        raise LovliLlmError(f"anthropic call failed: {e}") from e
+    msg = await _within_budget(f"anthropic {what}", _send)
     seconds = time.monotonic() - started
 
     stop_reason = getattr(msg, "stop_reason", None)
@@ -884,8 +1001,28 @@ def _parse_with_validation(raw: str, *, rich: bool = False) -> dict:
     return payload
 
 
+def _unusable_twice(provider: str, error: Exception) -> LovliLlmError:
+    """The error for a model whose answer was unusable on both tries.
+
+    Replies, decode and the feature tools ask again once when the answer does
+    not parse or has the wrong shape. A second unusable answer is a model
+    failure like any other, so it has to leave the service as LovliLlmError.
+    Left as the parse error it was, it went past the routes' handling and the
+    user got a bare 500 instead of the usual "try again" 503.
+
+    Only the kind of error is named, never its text. A validation error can
+    quote the model's answer, which this service never logs. And a parse
+    error's text carries a character position: at position 503 it would read
+    as a temporary outage and send the request on to the fallback provider.
+    """
+    return LovliLlmError(
+        f"{provider} gave an unusable JSON answer twice ({type(error).__name__})"
+    )
+
+
 # ----- Public API -----------------------------------------------------------
 
+@_budgeted("replies")
 async def generate_replies(req: LovliRequest) -> dict:
     """Generate 3 Lovli replies. Auto-retries once on JSON parse/validation failure.
 
@@ -926,7 +1063,10 @@ async def generate_replies(req: LovliRequest) -> dict:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
             # bad JSON / schema — one stricter retry on same provider
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)
@@ -1047,6 +1187,7 @@ async def _ask_emergent(prompt: str, session_id: str) -> str:
     return raw
 
 
+@_budgeted("ask_lovli")
 async def ask_lovli(
     message: str,
     history: list[dict],
@@ -1250,6 +1391,7 @@ async def _decode_emergent(req: DecodeRequest, retry: bool) -> dict:
     return validate_decode_payload(parse_lovli_json(str(raw)))
 
 
+@_budgeted("decode")
 async def decode_situation(req: DecodeRequest) -> dict:
     """Decode a chat qualitatively. Same routing/retry pattern as generate_replies."""
     explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
@@ -1274,7 +1416,10 @@ async def decode_situation(req: DecodeRequest) -> dict:
         try:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)
@@ -1548,6 +1693,7 @@ async def _feature_emergent(req: FeatureRequest, retry: bool) -> dict:
     return validate_feature_payload(parse_lovli_json(str(raw)), req.feature_id)
 
 
+@_budgeted("feature")
 async def generate_feature(req: FeatureRequest) -> dict:
     """Run one More-grid feature. Same routing/retry pattern as generate_replies."""
     explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
@@ -1572,7 +1718,10 @@ async def generate_feature(req: FeatureRequest) -> dict:
         try:
             return await _try(provider, retry=False)
         except (LovliValidationError, json.JSONDecodeError):
-            return await _try(provider, retry=True)
+            try:
+                return await _try(provider, retry=True)
+            except (LovliValidationError, json.JSONDecodeError) as e:
+                raise _unusable_twice(provider, e) from e
 
     try:
         return await _attempt(primary)

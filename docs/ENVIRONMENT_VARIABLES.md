@@ -31,6 +31,7 @@ Optional (defaults in code, set only if you need to override):
 | `LLM_PROVIDER` | `auto` | `auto` / `anthropic` / `emergent`. |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | The Claude model used for every generation. Leave unset in normal operation. See the CLAUDE_MODEL section below. |
 | `CLAUDE_EFFORT` | `medium` | How hard the model works on each answer: `low`, `medium` or `high`. Leave unset in normal operation. See the CLAUDE_EFFORT section below. |
+| `LLM_BUDGET_SECONDS` | `45` | Seconds one request may spend waiting on the model, in total, before it answers 503. Leave unset in normal operation. See the LLM_BUDGET_SECONDS section below. |
 | `EMERGENT_LLM_KEY` | empty | Optional Emergent fallback. Leave empty for portable Railway deploy. |
 | `ENVIRONMENT` | `production` | |
 | `EMAIL_FROM` | `Lovli <hello@lovli.in>` | Sender for transactional email (password reset). The domain must be verified in Resend. |
@@ -74,6 +75,29 @@ Related settings that are fixed in code, not env vars:
 A reply that reaches its limit is cut off part way. The backend treats that as a failure, not as a short answer: it raises an error whose text contains `stop_reason=max_tokens`, and the user sees the normal "try again" message. Search the Railway log for `stop_reason=max_tokens` to find these. Every direct call also logs one line with the model, effort, stop reason, token counts and seconds. That line never contains chat or reply text.
 
 `thinking: {"type": "between_tools"}` is only sent when the model is Claude Sonnet 5.5. No other model accepts it, so with a different `CLAUDE_MODEL` the parameter is left out and that model runs with its own default thinking.
+
+### LLM_BUDGET_SECONDS
+
+How long one request may wait on the model, in seconds, before the backend gives up and answers 503.
+
+- **Unset (recommended):** `45`, from `DEFAULT_LLM_BUDGET_SECONDS` in `backend/llm_service.py`. That constant is the only place the number is written.
+- **Why 45:** the mobile app stops waiting for a request after 60 seconds (`timeout: 60000` in `mobile/src/api/client.ts`). The budget has to end before that, with room left for the database and the network, so the app is still listening when the "try again" answer comes back.
+- **What it covers:** the whole model step of one request, as one total. The first call, the SDK's retry after a fast failure, the stricter second call when the first answer is not valid JSON, and the Emergent fallback all share it. A second call gets only what the first one left.
+- **What happens when it runs out:** the route answers its usual 503 ("Lovli couldn't generate replies right now. Try again." and the equivalents on the other three routes). Nothing is stored and the daily count does not change. The log line contains `timed out` and `LLM_BUDGET_SECONDS`.
+- **Allowed values:** any positive number, decimals included. Anything else is ignored with a warning in the log, and `45` is used.
+- **Keep it below 60.** With a higher value the app gives up first. The backend then throws the late result away (see "Abandoned requests" in `docs/API_CONTRACT.md`), so nothing is counted, but the model call is still paid for and the user waited for nothing.
+- **It moves with the client timeout.** If the app's 60 seconds ever changes, change this with it.
+
+Before this existed the direct Anthropic call ran on the SDK defaults: up to 10 minutes per try, three tries.
+
+Related settings that are fixed in code, not env vars:
+
+| Setting | Value | Constant in `backend/llm_service.py` |
+|---|---|---|
+| SDK retries per direct call | 1 (the SDK default is 2) | `ANTHROPIC_MAX_RETRIES` |
+| Connect timeout | 5 seconds | `ANTHROPIC_CONNECT_TIMEOUT_SECONDS` |
+
+One retry is kept because an overloaded or dropped request fails within a second and usually works the second time. The budget is what limits the time, not the retry count.
 
 To check a model or effort change against the real API, run `cd backend && ANTHROPIC_API_KEY=... python -m scripts.smoke_llm`. It makes four real requests straight to Anthropic, one per call, and prints the stop reason, tokens and seconds for each. It never calls `api.lovli.in`.
 
