@@ -774,7 +774,7 @@ Decided after Phase 7 (2026-12-07):
 2. The fallback to `https://api.lovli.in` in `mobile/src/api/client.ts` stays as it is.
 3. "Unlimited replies, every day" stays as the Premium wording.
 
-Changed in Phase 8 from the checks at 320, 360, 390 and 430 wide and at large text sizes. These are Claude's defaults and wait for Aman's answer (2026-12-07):
+Changed in Phase 8 from the checks at 320, 360, 390 and 430 wide and at large text sizes. Proposed by Claude and accepted by Aman as built (2026-12-07):
 
 1. "Upload screenshot" and "Paste a message" sit side by side from 390 wide, not from 360, and stack below that. At 360 each button is about 141 wide and "Upload screenshot" needs about 157, so both labels were cut. This replaces "side by side from 360 up" in sections 5.2 and 7.
 2. Under Lovli's pick, below 375 wide "Copy reply" takes its own row and "Edit" and regenerate sit under it. On one row at 320 the label ran past its button.
