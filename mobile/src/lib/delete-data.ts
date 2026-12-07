@@ -11,6 +11,7 @@ import {
 } from "@/src/api/endpoints";
 import { ASK_PENDING_KEY } from "@/src/config/storage-keys";
 import { askStore } from "@/src/lib/ask-conversations";
+import { clearAllFactSources } from "@/src/lib/fact-sources";
 import { readNotesPrefs, writeNotesPrefs } from "@/src/lib/notes-prefs";
 import { clearAllPendingGuesses } from "@/src/lib/pending-guesses";
 import { forgetPeopleLocally } from "@/src/lib/reply-local";
@@ -30,6 +31,7 @@ export async function deleteAllSavedData(): Promise<void> {
   await storage.removeItem(ASK_PENDING_KEY);
   // What this phone remembers about the people who are now gone.
   await clearAllPendingGuesses();
+  await clearAllFactSources();
   await forgetPeopleLocally();
   const notes = await readNotesPrefs();
   await writeNotesPrefs({ ...notes, per_person: {} });

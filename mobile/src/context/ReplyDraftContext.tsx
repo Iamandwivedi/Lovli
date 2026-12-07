@@ -53,6 +53,7 @@ import {
   readNotesPrefs,
   writeNotesPrefs,
 } from "@/src/lib/notes-prefs";
+import { rollBirthdays } from "@/src/lib/birthdays";
 import { savePendingGuesses } from "@/src/lib/pending-guesses";
 import {
   DEFAULT_REPLY_LOCAL,
@@ -156,6 +157,10 @@ type ReplyDraftValue = {
   dating: string;
   hasRealReply: boolean;
   lastPersonId: string | null;
+  /** When each person was last used in a reply, by id, for "Last chat with Lovli". */
+  lastUsed: Record<string, string>;
+  /** False until the people list has loaded once, so "No one here yet" never flashes. */
+  peopleReady: boolean;
   refresh: () => Promise<void>;
   refreshUsage: () => Promise<void>;
   /** After "Delete all my data": forget every person held here. */
@@ -208,6 +213,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // ---- Context for the flow ----
   const [people, setPeople] = useState<MemoryCard[]>([]);
+  const [peopleReady, setPeopleReady] = useState(false);
   const [usage, setUsage] = useState<Usage>({
     daily_generation_count: user?.daily_generation_count ?? 0,
     daily_limit: user?.daily_limit ?? 0,
@@ -289,7 +295,15 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         try {
           const cards = (await listMemoryCards()) || [];
           setPeople(cards);
+          setPeopleReady(true);
           setPersonId((current) => (current && !cards.some((c) => c.id === current) ? null : current));
+          // A birthday that has passed moves to next year. Not awaited: the
+          // list is already on screen, and this only changes a date.
+          rollBirthdays(cards)
+            .then((rolled) => {
+              if (rolled !== cards) setPeople(rolled);
+            })
+            .catch(() => {});
         } catch {
           // Keep the people already loaded: a dropped request must not
           // unselect the person the user is writing to.
@@ -628,6 +642,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setChatNotes(false);
     setSituation(null);
     setPeople([]);
+    setPeopleReady(false);
     setNotesPrefs(DEFAULT_NOTES_PREFS);
     setLocal(DEFAULT_REPLY_LOCAL);
     setStatus("idle");
@@ -701,6 +716,8 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       dating,
       hasRealReply,
       lastPersonId: local.last_person_id,
+      lastUsed: local.last_used,
+      peopleReady,
       refresh,
       refreshUsage,
       forgetPeople,
@@ -725,7 +742,8 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       text, quotes, addQuote, toggleQuote, removeQuote, shots, shotProblem, clearShotProblem,
       attachImage, retryShot, removeShot, personId, person, personDismissed, selectPerson,
       selectNoOne, chatNotes, language, setLanguage, situation, seedDraft, people, usage, usageReady,
-      notesPrefs, updateNotesPrefs, dating, hasRealReply, local.last_person_id, refresh,
+      notesPrefs, updateNotesPrefs, dating, hasRealReply, local.last_person_id, local.last_used,
+      peopleReady, refresh,
       refreshUsage, forgetPeople, status, slow, keepWaiting, result, meta, writingFor, banner,
       clearBanner, lastCopied, generate, cancel, dismissResult, limitOpen, openLimit, closeLimit,
     ],

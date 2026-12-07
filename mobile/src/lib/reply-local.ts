@@ -59,3 +59,16 @@ export const forgetPeopleLocally = async (): Promise<ReplyLocal> => {
   await write(next);
   return next;
 };
+
+/** One person was deleted: forget when they were last used. */
+export const forgetPersonLocally = async (personId: string): Promise<ReplyLocal> => {
+  const current = await readReplyLocal();
+  const { [personId]: _gone, ...lastUsed } = current.last_used;
+  const next: ReplyLocal = {
+    ...current,
+    last_person_id: current.last_person_id === personId ? null : current.last_person_id,
+    last_used: lastUsed,
+  };
+  await write(next);
+  return next;
+};

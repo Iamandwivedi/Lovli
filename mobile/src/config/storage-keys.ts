@@ -24,3 +24,7 @@ export const PENDING_GUESSES_KEY = "lovli_pending_guesses";
 // What Reply home remembers between sessions:
 // { last_person_id, last_used: { [personId]: ISO time }, has_real_reply }
 export const REPLY_LOCAL_KEY = "lovli_reply_local";
+// Which saved facts the user typed themselves, for the "Added by you" line.
+// The server stores no source on a fact, so this lives on the phone:
+// { [personId]: string[] } (the fact texts, lower case)
+export const FACT_SOURCES_KEY = "lovli_fact_sources";

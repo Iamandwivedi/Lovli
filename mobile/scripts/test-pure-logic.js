@@ -16,7 +16,9 @@ function loadTs(rel) {
     configFile: false,
   });
   const module = { exports: {} };
-  new Function("module", "exports", "require", code)(module, module.exports, require);
+  // A pure module may import another pure module through the "@/" alias.
+  const requireFrom = (id) => (id.startsWith("@/") ? loadTs(`${id.slice(2)}.ts`) : require(id));
+  new Function("module", "exports", "require", code)(module, module.exports, requireFrom);
   return module.exports;
 }
 
@@ -443,3 +445,143 @@ for (const [what, err, expected] of sessionCases) {
   assert.strictEqual(sessionCheckFailure(err), expected, `session check: ${what}`);
 }
 console.log(`session check at launch: ${sessionCases.length}/${sessionCases.length} pass`);
+
+// ---- People (5.8, decision 21) ----------------------------------------------------
+{
+const P = loadTs("src/utils/people-logic.ts");
+
+// Birthday: what can be typed
+const bdayCases = [
+  ["9 August", { day: 9, month: 8 }],
+  ["9 Aug", { day: 9, month: 8 }],
+  ["Aug 9", { day: 9, month: 8 }],
+  ["9th of August", { day: 9, month: 8 }],
+  ["August 9th, 1999", { day: 9, month: 8 }],
+  ["9/8", { day: 9, month: 8 }],
+  ["09-08", { day: 9, month: 8 }],
+  ["9.8.1999", { day: 9, month: 8 }],
+  ["8/15", { day: 15, month: 8 }], // only the other order is a date
+  ["29 feb", { day: 29, month: 2 }],
+  ["31 December", { day: 31, month: 12 }],
+  ["", null],
+  ["August", null],
+  ["9", null],
+  ["31 June", null],
+  ["30 February", null],
+  ["32 August", null],
+  ["13/13", null],
+  ["9 8 7", null],
+  ["next week", null],
+  ["9 Ma", null], // March or May: not enough to tell
+];
+for (const [typed, expected] of bdayCases) {
+  assert.deepStrictEqual(P.parseBirthday(typed), expected, `parseBirthday(${JSON.stringify(typed)})`);
+}
+assert.strictEqual(P.formatDayMonth({ day: 9, month: 8 }), "9 August");
+
+// Birthday: the next real date
+const june10 = new Date(2026, 5, 10, 12, 0, 0);
+assert.strictEqual(P.nextOccurrence({ day: 9, month: 8 }, june10), "2026-08-09", "later this year");
+assert.strictEqual(P.nextOccurrence({ day: 10, month: 6 }, june10), "2026-06-10", "today counts");
+assert.strictEqual(P.nextOccurrence({ day: 9, month: 6 }, june10), "2027-06-09", "passed: next year");
+assert.strictEqual(P.nextOccurrence({ day: 29, month: 2 }, june10), "2027-02-28", "29 February in a short year");
+assert.strictEqual(P.nextOccurrence({ day: 29, month: 2 }, new Date(2027, 11, 1)), "2028-02-29", "and in a leap year");
+
+// Birthday: the timeline entry
+const entry = P.birthdayEntry({ day: 9, month: 8 }, june10);
+assert.deepStrictEqual(entry, { title: "Birthday", date_label: "9 August", date: "2026-08-09", detail: null, upcoming: true });
+const moment = { title: "First coffee date", date_label: "21 June", detail: "Blue Tokai", upcoming: false };
+const withB = P.withBirthday([moment], { day: 9, month: 8 }, june10);
+assert.deepStrictEqual(withB, [moment, entry], "added after the moments");
+assert.deepStrictEqual(P.withBirthday(withB, { day: 1, month: 1 }, june10).length, 2, "replaced, not added twice");
+assert.deepStrictEqual(P.withBirthday(withB, null, june10), [moment], "removed");
+assert.strictEqual(P.birthdayText({ timeline: withB }), "9 August");
+assert.strictEqual(P.birthdayText({ timeline: [moment] }), "");
+assert.strictEqual(P.birthdayText({ timeline: [{ title: "birthday ", date: "2026-08-09", upcoming: true }] }), "9 August", "read from the date when there is no label");
+assert.strictEqual(P.birthdayText({ timeline: [{ title: "Her friend's birthday party", date_label: "1 May" }] }), "", "only an entry titled Birthday");
+
+// Birthday: rolling forward once it has passed
+assert.strictEqual(P.rolledTimeline(withB, june10), null, "still ahead: nothing to do");
+assert.strictEqual(P.rolledTimeline([moment], june10), null, "no birthday: nothing to do");
+const afterIt = new Date(2026, 7, 10, 9, 0, 0);
+const rolled = P.rolledTimeline(withB, afterIt);
+assert.strictEqual(rolled[1].date, "2027-08-09", "moves to next year");
+assert.strictEqual(rolled[1].date_label, "9 August");
+assert.deepStrictEqual(rolled[0], moment, "other moments untouched");
+assert.strictEqual(P.rolledTimeline(withB, new Date(2026, 7, 9, 23, 0, 0)), null, "on the day itself it stays");
+console.log(`people: birthday parsing ${bdayCases.length}/${bdayCases.length} pass, next date 5/5, timeline entry 8/8, rolling 6/6`);
+
+// The list card and the profile
+const aanya = {
+  id: "a", nickname: "Aanya", relationship_stage: "Talking stage", stage_duration: "3 weeks",
+  where_met: "Hinge", city: "Mumbai", timeline: withB,
+  facts: [
+    { text: "Loves chai", kind: "like" },
+    { text: "Talking about her ex", kind: "avoid" },
+    { text: "Anniversary 2 March", kind: "date" },
+    { text: "Has a golden retriever called Simba", kind: "like" },
+  ],
+};
+assert.deepStrictEqual(P.personPills(aanya), [
+  { icon: "calendar", text: "Birthday: 9 August" },
+  { icon: "heart", text: "Loves chai" },
+  { icon: "calendar", text: "Anniversary 2 March" },
+], "birthday first, things to avoid left out, three at most");
+assert.deepStrictEqual(P.personPills({ id: "k", nickname: "Kabir" }), []);
+assert.strictEqual(P.lastChatLine(new Date(2026, 5, 8, 9).toISOString(), june10), "Last chat with Lovli: 2 days ago");
+assert.strictEqual(P.lastChatLine(june10.toISOString(), june10), "Last chat with Lovli: today");
+assert.strictEqual(P.lastChatLine(undefined, june10), "", "hidden when the phone has no time for it");
+assert.deepStrictEqual(P.aboutRows(aanya), [{ title: "Met on", value: "Hinge · Mumbai" }, { title: "Birthday", value: "9 August" }]);
+assert.deepStrictEqual(P.aboutRows({ id: "k", nickname: "Kabir", platform: "Bumble" }), [{ title: "Met on", value: "Bumble" }]);
+assert.deepStrictEqual(P.aboutRows({ id: "k", nickname: "Kabir" }), [], "no rows without data");
+assert.strictEqual(P.aboutHeading("her"), "About her");
+assert.strictEqual(P.aboutHeading("them"), "About them");
+assert.strictEqual(P.deletePersonBody("her"), "This removes her notes and timeline. Your past replies stay in history. This can't be undone.");
+assert.strictEqual(P.deletePersonBody("him"), "This removes his notes and timeline. Your past replies stay in history. This can't be undone.");
+assert.strictEqual(P.deletePersonBody("them"), "This removes their notes and timeline. Your past replies stay in history. This can't be undone.");
+assert.strictEqual(P.factRowText({ text: "Talking about her ex", kind: "avoid" }), "Avoid: Talking about her ex");
+assert.strictEqual(P.timelineLine({ title: "Matched", date_label: "12 June" }), "12 June");
+assert.strictEqual(P.timelineLine(moment), "21 June · Blue Tokai");
+assert.strictEqual(P.timelineLine(entry), "Coming up · 9 August");
+assert.deepStrictEqual(P.orderedTimeline([entry, moment]), [moment, entry], "what is coming up goes last");
+console.log("people: pills, last chat, about rows, delete body, timeline: 18/18 pass");
+
+// The form
+assert.deepStrictEqual(P.stageChoices(""), ["Just matched", "Talking stage", "Dating", "It's complicated"]);
+assert.deepStrictEqual(P.stageChoices("dating").length, 4, "a known stage adds no chip");
+assert.deepStrictEqual(P.stageChoices("Texting")[4], "Texting", "an older stage gets its own chip");
+assert.strictEqual(P.personFormProblem({ ...P.EMPTY_PERSON_FORM }), "name");
+assert.strictEqual(P.personFormProblem({ ...P.EMPTY_PERSON_FORM, name: "Riya", birthday: "soon" }), "birthday");
+assert.strictEqual(P.personFormProblem({ ...P.EMPTY_PERSON_FORM, name: "Riya", birthday: "9 aug" }), null);
+assert.deepStrictEqual(P.newPersonBody({ ...P.EMPTY_PERSON_FORM, name: " Riya " }, june10), { nickname: "Riya" }, "only what was typed is sent");
+assert.deepStrictEqual(
+  P.newPersonBody({ name: "Riya", stage: "Dating", whereMet: "College", birthday: "9 aug", notes: "Likes long walks" }, june10),
+  { nickname: "Riya", relationship_stage: "Dating", where_met: "College", notes: "Likes long walks", timeline: [entry] },
+);
+const older = {
+  id: "o", nickname: "Meera", stage: "Talking", stage_duration: "3 weeks", where_met: "Bumble",
+  likes: "Filter coffee", dislikes: "Small talk", communication_style: "Dry humour", inside_jokes: "The auto ride",
+  important_dates: "Exam in May", best_approach: "Be direct", boundaries: "No late calls", goal: "A second date",
+  notes: "Works late", timeline: [moment],
+};
+const same = P.formFromCard(older);
+assert.deepStrictEqual(same, { name: "Meera", stage: "Talking", whereMet: "Bumble", birthday: "", notes: "Works late" });
+assert.deepStrictEqual(P.personPatch(older, same, june10), {}, "nothing changed: nothing is sent");
+const hidden = ["likes", "dislikes", "communication_style", "inside_jokes", "important_dates", "best_approach", "boundaries", "goal"];
+const bigEdit = P.personPatch(older, { name: "Meera K", stage: "Dating", whereMet: "", birthday: "1 jan", notes: "" }, june10);
+for (const field of hidden) assert.ok(!(field in bigEdit), `the form never sends ${field}`);
+assert.deepStrictEqual(bigEdit, {
+  nickname: "Meera K",
+  relationship_stage: "Dating",
+  stage: "",
+  stage_duration: "",
+  where_met: "",
+  notes: "",
+  timeline: [moment, P.birthdayEntry({ day: 1, month: 1 }, june10)],
+});
+assert.deepStrictEqual(P.personPatch(older, { ...same, stage: "" }, june10), { relationship_stage: "", stage: "", stage_duration: "" }, "clearing the stage clears the older fields with it");
+assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "" }, june10), { timeline: [moment] }, "an emptied birthday is removed");
+assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "09/08" }, june10), {}, "the same birthday typed another way changes nothing");
+assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), name: "  " }, june10), {}, "an empty name is never sent");
+console.log("people: stage chips, form checks, new person body, edit patch: 23/23 pass");
+}
