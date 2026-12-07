@@ -68,6 +68,7 @@ Values that appear in the artboards and are not in the token table. Add them as 
 | `thumbFailedOverlay` | `rgba(248,222,225,0.9)` | Over a thumbnail after a failed upload |
 | `shadowFloat` | `0 8 24 rgba(17,24,39,0.18)` | Toast |
 | `shadowDialog` | `0 12 32 rgba(17,24,39,0.12)` | Confirmation dialog |
+| `shadowNav` | `0 8 24 rgba(17,24,39,0.10)` | Bottom navigation (added 2026-12-07, see 9.1) |
 
 Colour balance is roughly ivory 60, white 20, cobalt 10, text 10. Cobalt is for actions, selection, links and the brand mark. Most cards and icons stay neutral. The decorative border is 1.3:1 against ivory, so it is never the only boundary of an input: inputs and unselected radios use `inputEdge`. Every state carries text or an icon, never colour alone. `negative` is never used for text on `negativeBg` (4.44:1); use `negativeOnBg` there.
 
@@ -117,7 +118,7 @@ Text must scale with the system font size. Headings wrap. Nothing truncates exce
 - Spacing steps: 4, 8, 12, 16, 20, 24, 32, 40.
 - Screen side padding 20. Brand screens (Welcome, Auth, Onboarding, Premium) use 24. At 320 wide use 16.
 - Radius: 12 small (thumbnail, icon tile, segment), 14 inner button and banner, 16 input and option row and toast, 18 card, 20 composer and large card and Lovli's pick, 24 dialog, 26 button and sheet top corners, 999 chip and pill.
-- Elevation: borders first. Shadow only on things that float: toast and dialog. Sheets use the scrim and no shadow. Cards never have a shadow.
+- Elevation: borders first. Shadow only on things that float: the toast, the dialog and the bottom navigation (`shadowNav`). Sheets use the scrim and no shadow. Cards never have a shadow.
 - Tap targets are 44 or more, including the remove control on a thumbnail (the visible circle is 22, the hit area is 44).
 
 ### 1.4 Motion
@@ -220,7 +221,7 @@ Build or rebuild these in `src/components/`. Reuse the existing file where one e
 
 **Title bar** (pushed screens). Height 52, padding 0 10, gap 4. Back: 44 plain icon button with chevron-left 20, accessibility label "Back". Title 18 / 24, 700, flex 1. Right slot: a text link (15 / 600 `brand`, padding 12), a 44 icon button, or meta text (13 / 600 `textSecondary`).
 
-**Bottom navigation.** A solid bar, not floating: `surface`, 1px `border` on top, padding 8 8 and the bottom safe area. Four tabs, each flex 1, min height 52, column, gap 3: a 56 by 30 pill holding a 22 icon, then the label. Active: `brand` icon and label, label 700, pill filled `brandTint`. Inactive: `textSecondary`, label 600, pill transparent. Tabs: Reply (message-square), Ask Lovli (message-dots), People (users), More (grid). Same on every tab screen. Remove the glass blur, the laser rail and the glow. Keep the swipe pager and the selection haptic.
+**Bottom navigation.** A floating pill, not a full width bar (changed 2026-12-07, full spec in 9.1). It sits 16 from the left and right edges with its bottom at the safe area inset plus 8, at least 12 from the screen edge, and at most 400 wide and centred on wide screens. Container: height 64, radius 999, padding 6, `surface`, 1px `border`, `shadowNav`. Nothing behind it: no blur, no backdrop, content shows underneath. Four tabs, each flex 1 with radius 999: icon 22, label under it in 11.5 / 14, gap 2. Active: a `brandTint` pill filling the tab, `brand` icon and label at 700. Inactive: transparent, `textSecondary` icon and label at 600. There is no small pill behind the icon. The active pill slides to the new tab in 250ms ease out, and jumps under reduced motion. Tabs: Reply (message-square), Ask Lovli (message-dots), People (users), More (grid). Same on every tab screen. Keep the swipe pager and the selection haptic. Hide the bar while the keyboard is open. No centre action button.
 
 **Avatar.** Circle with the first letter of the name, weight 700, font size about 0.42 of the diameter. Sizes in use: 30, 32, 34, 40, 44, 48, 64. Two tint pairs: `brandTint` with `brand`, and `positiveBg` with `positive`. Pick the pair from a stable hash of the person's id so a person keeps the same colour everywhere. The signed in user's own avatar is always the cobalt pair.
 
@@ -244,7 +245,7 @@ Build or rebuild these in `src/components/`. Reuse the existing file where one e
 
 **Empty state.** A card with radius 20, padding 24 20, centred: a 48 circle in `brandTint` with a 22 icon in `brand`, a title in 18 / 700 12 below, a body in 14.5 / 1.5 `textSecondary` 4 below, and a primary button of height 46 16 below.
 
-**Screen.** `Screen.tsx` loses its gradient background and becomes solid `bg`. The tab bar no longer floats over content, so `bottomTabSpacing` should stop adding space for a floating bar. Status bar style becomes dark content.
+**Screen.** `Screen.tsx` loses its gradient background and becomes solid `bg`. The tab bar floats over content (9.1), so on a tab screen `bottomTabSpacing` adds the bar height plus its offset plus 12, and the last content clears the bar. Status bar style becomes dark content.
 
 ## 4. Navigation and structure
 
@@ -702,6 +703,26 @@ What the backend fix asks of the mobile branch (from its hand-over note, read 20
 - Phase 4. `askLovli` in `src/api/endpoints.ts` adds `client_local_date: getClientLocalDate()` to the request body, as the other three calls already do. The field is optional on the server.
 - After the fix the server counts only on a 200, answers a slow model with its usual 503 at 45 seconds, and skips the count when the client has gone. One gap stays: a connection that drops just after the model answers is still counted. So rule 7 above stands as written, and the count after a cancel or a timeout is read from `/usage`, never assumed.
 - Until the backend fixes it, two invalid model answers in a row give a bare 500 with a plain text body. The Phase 3 error handling must cope with a body that is not JSON. It shows "Something went wrong".
+
+Decided after Phase 2 (2026-12-07):
+
+1. Bottom navigation becomes a floating pill instead of a full width bar.
+   - Position: 16 from the left and right edges, bottom at the safe area inset plus 8 (at least 12 from the screen edge). On wide screens, max width 400, centred.
+   - Container: height 64, radius 999, padding 6, `surface` fill, 1px `border`, and a new shadow token `shadowNav`: `0 8 24 rgba(17,24,39,0.10)`. Nothing behind it: no blur, no backdrop, content shows underneath.
+   - Four tabs, each flex 1 with radius 999: icon 22, label under it in 11.5 / 14, gap 2. Same icons and labels as before.
+   - Active tab: a `brandTint` pill filling the tab, `brand` icon and label at 700. Inactive: transparent, `textSecondary` icon and label at 600. The small 56 by 30 pill behind the icon is removed.
+   - The active pill slides to the new tab in 250ms ease out. Under reduced motion it jumps.
+   - Keep the swipe pager and the selection haptic. Hide the bar while the keyboard is open.
+   - No centre action button.
+   - Because the bar floats again, every tab screen needs bottom padding of the bar height plus its offset plus 12, so the last content clears it. On Reply home the composer, the language button, "Get replies" and the privacy link all sit above the bar.
+   - The elevation rule in 1.3 changes with it: the bottom navigation is a third thing that floats and carries a shadow.
+2. Composer (5.2): "Paste a message" adds a quote block instead of dropping the clipboard text into the text area.
+   - The block sits inside the composer, above the text area, in the same row pattern as the screenshot thumbnail: `bg` fill, radius 12, padding 10 12, a label in 12.5 / 700 `textSecondary`, the pasted text in 15 below it (three lines, then an ellipsis), and a remove control with a 44 hit area.
+   - The label reads "Their message" by default. Tapping the label flips it to "My message" and back. Both strings are proposed.
+   - Each paste adds another block, in order. A pasted block counts as input, so "Get replies" is enabled.
+   - Sending. With at least one block, `manual_text` is the blocks in order, each line prefixed "Them: " or "Me: ", and whatever the user typed goes into the note through `buildUserNote`. With no blocks, typed text is sent as `manual_text` exactly as before.
+   - The "replying to" quote on Your replies uses the last "Their message" block.
+   - No backend change.
 
 ## 10. Phases
 

@@ -6,6 +6,15 @@ export const ASK_PENDING_KEY = "lovli_ask_pending";
 export const GOAL_KEY = "lovli_goal";
 // Local preference bag: { default_vibe, dating, notif_reminders, notif_checkin, face_id }
 export const PREFS_KEY = "lovli_prefs";
-// Research §5: last-used intent per person, pre-selected next time
-// ({ [personId | "none"]: intent }).
+// The old intent step's "same as last time" memory. Nothing writes it any
+// more. The key stays so a value left by an older build is still cleared.
 export const LAST_INTENT_KEY = "lovli_last_intent";
+// The notes switches on What Lovli keeps and the person profile. Device only:
+// { use_notes, suggest_notes, per_person: { [personId]: boolean } }
+export const NOTES_PREFS_KEY = "lovli_notes_prefs";
+// "Lovli noticed" guesses waiting for Keep or Not true. Device only, at most
+// 3 per person, dropped after 14 days: { [personId]: PendingGuess[] }
+export const PENDING_GUESSES_KEY = "lovli_pending_guesses";
+// What Reply home remembers between sessions:
+// { last_person_id, last_used: { [personId]: ISO time }, has_real_reply }
+export const REPLY_LOCAL_KEY = "lovli_reply_local";

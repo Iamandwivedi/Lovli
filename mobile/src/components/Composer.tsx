@@ -5,10 +5,14 @@
 // It is presentational: the screen owns the text, the screenshots and what
 // each action does. Input is always preserved when something fails.
 //
-// Top to bottom: the screenshot row (when there is one), the text area
-// (16 / 24, grows to 6 lines, then scrolls inside), an inline message or
-// banner, then the two action buttons. While a reply is being written
-// (`locked`) the action row is hidden.
+// Top to bottom: the screenshot row (when there is one), the pasted message
+// blocks, the text area (16 / 24, grows to 6 lines, then scrolls inside), an
+// inline message or banner, then the two action buttons. While a reply is
+// being written (`locked`) the action row is hidden.
+//
+// "Paste a message" does not drop the clipboard into the text area. Each
+// paste becomes a quote block: who said it ("Their message" by default, a tap
+// on the label flips it to "My message") and the text, three lines at most.
 import React, { forwardRef, useState } from "react";
 import {
   Image,
@@ -39,6 +43,16 @@ export type ComposerShot = {
   status: ComposerShotStatus;
 };
 
+export type QuoteSpeaker = "them" | "me";
+
+/** One pasted message. `speaker` says whose message it is. */
+export type ComposerQuote = { id: string; text: string; speaker: QuoteSpeaker };
+
+export const QUOTE_LABEL: Record<QuoteSpeaker, string> = {
+  them: "Their message",
+  me: "My message",
+};
+
 export type ComposerBanner = {
   variant: BannerVariant;
   title: string;
@@ -59,6 +73,11 @@ type Props = {
   onReplaceShot?: (id: string) => void;
   onRetryShot?: (id: string) => void;
   onCancelShot?: (id: string) => void;
+  /** Pasted messages, in the order they were pasted. */
+  quotes?: ComposerQuote[];
+  /** Flip a block between "Their message" and "My message". */
+  onToggleQuote?: (id: string) => void;
+  onRemoveQuote?: (id: string) => void;
   /** Unsupported file, screenshots unavailable, or offline. */
   banner?: ComposerBanner | null;
   /** Invalid input message. Show it when the field loses focus. */
@@ -148,6 +167,54 @@ const Thumbnail: React.FC<{
   </View>
 );
 
+const QuoteBlock: React.FC<{
+  quote: ComposerQuote;
+  locked: boolean;
+  onToggle?: () => void;
+  onRemove?: () => void;
+}> = ({ quote, locked, onToggle, onRemove }) => {
+  const label = QUOTE_LABEL[quote.speaker];
+  const other = QUOTE_LABEL[quote.speaker === "them" ? "me" : "them"];
+  return (
+    <View style={styles.quote} testID="composer-quote">
+      <View style={styles.quoteTexts}>
+        <Pressable
+          onPress={onToggle}
+          disabled={locked || !onToggle}
+          hitSlop={{ top: 12, bottom: 8, left: 12, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={`Changes this to ${other}`}
+          style={styles.quoteLabelHit}
+          testID="composer-quote-label"
+        >
+          <Text style={styles.quoteLabel}>{label}</Text>
+        </Pressable>
+        <Text
+          style={[styles.quoteText, { fontFamily: fontFor(quote.text) }]}
+          numberOfLines={3}
+          ellipsizeMode="tail"
+        >
+          {quote.text}
+        </Text>
+      </View>
+      {onRemove && !locked ? (
+        <Pressable
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityLabel="Remove message"
+          style={styles.quoteRemoveHit}
+          testID="composer-quote-remove"
+        >
+          <View style={styles.removeDot}>
+            <Icon name="x" size={12} color={colors.onBrand} />
+          </View>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+};
+
 export const Composer = forwardRef<TextInput, Props>(function Composer(
   {
     value,
@@ -161,6 +228,9 @@ export const Composer = forwardRef<TextInput, Props>(function Composer(
     onReplaceShot,
     onRetryShot,
     onCancelShot,
+    quotes = [],
+    onToggleQuote,
+    onRemoveQuote,
     banner,
     error,
     locked = false,
@@ -234,6 +304,20 @@ export const Composer = forwardRef<TextInput, Props>(function Composer(
               </View>
             ) : null}
           </View>
+        </View>
+      ) : null}
+
+      {quotes.length > 0 ? (
+        <View style={styles.quotes}>
+          {quotes.map((quote) => (
+            <QuoteBlock
+              key={quote.id}
+              quote={quote}
+              locked={locked}
+              onToggle={onToggleQuote ? () => onToggleQuote(quote.id) : undefined}
+              onRemove={onRemoveQuote ? () => onRemoveQuote(quote.id) : undefined}
+            />
+          ))}
         </View>
       ) : null}
 
@@ -335,6 +419,31 @@ const styles = StyleSheet.create({
   statusText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, flexShrink: 1 },
   statusLine: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
   statusLinks: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: -4, marginBottom: -12, marginLeft: -6 },
+  quotes: { gap: 8, marginBottom: 12 },
+  quote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 4,
+    backgroundColor: colors.bg,
+    borderRadius: radius.small,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  quoteTexts: { flex: 1, minWidth: 0 },
+  quoteLabelHit: { alignSelf: "flex-start" },
+  quoteLabel: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, color: colors.textSecondary },
+  quoteText: { fontSize: 15, lineHeight: 21.75, color: colors.text, marginTop: 2 },
+  // The visible circle is 22. The hit area is 44, pulled back with negative
+  // margins so the block does not grow.
+  quoteRemoveHit: {
+    width: 44,
+    height: 44,
+    marginTop: -11,
+    marginRight: -13,
+    marginBottom: -11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   input: {
     fontSize: 16,
     lineHeight: LINE,

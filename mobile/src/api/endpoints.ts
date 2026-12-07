@@ -282,7 +282,10 @@ export type GenerateInput = {
   goal?: string | null;
 };
 
-export const generateReplies = async (input: GenerateInput) => {
+/** Lets the caller abort the HTTP request itself (Cancel on the Writing screen). */
+export type RequestOptions = { signal?: AbortSignal };
+
+export const generateReplies = async (input: GenerateInput, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("platform", input.platform);
   form.append("vibe", input.vibe);
@@ -303,6 +306,7 @@ export const generateReplies = async (input: GenerateInput) => {
   }
   const { data } = await api.post<Replies>("/generate-replies", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };
@@ -323,7 +327,7 @@ export const decodeSituation = async (input: {
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
-}) => {
+}, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("client_local_date", getClientLocalDate());
   if (input.manual_text && input.manual_text.trim()) form.append("manual_text", input.manual_text.trim());
@@ -333,6 +337,7 @@ export const decodeSituation = async (input: {
   if (input.image) form.append("image", input.image as unknown as Blob);
   const { data } = await api.post<DecodeResult>("/decode", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };
@@ -363,7 +368,7 @@ export const runFeature = async (input: {
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
-}) => {
+}, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("feature_id", input.feature_id);
   form.append("client_local_date", getClientLocalDate());
@@ -376,6 +381,7 @@ export const runFeature = async (input: {
   if (input.image) form.append("image", input.image as unknown as Blob);
   const { data } = await api.post<FeatureResult>("/feature", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };

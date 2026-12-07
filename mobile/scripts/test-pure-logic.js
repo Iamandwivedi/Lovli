@@ -141,3 +141,197 @@ for (const [value, want] of emails) {
 }
 console.log(`isFullEmail: ${emails.length}/${emails.length} pass`);
 
+
+// ---- Ivory & Cobalt reply flow (spec 5.2 to 5.6, 6.2, 6.3, 9.1) -----------------
+const R = loadTs("src/utils/reply-logic.ts");
+
+// What gets sent: pasted blocks become the chat, typed text becomes the note.
+const blocks = [
+  { text: "Wouldn't you like to know 😏", speaker: "them" },
+  { text: "haha maybe", speaker: "me" },
+  { text: "line one\n\n  line two  ", speaker: "them" },
+];
+assert.strictEqual(
+  R.quotesToManualText(blocks),
+  "Them: Wouldn't you like to know 😏\nMe: haha maybe\nThem: line one\nThem: line two",
+);
+assert.deepStrictEqual(
+  R.buildReplyInput({ typed: "  she went quiet after this ", quotes: blocks.slice(0, 2), situation: null }),
+  {
+    manual_text: "Them: Wouldn't you like to know 😏\nMe: haha maybe",
+    user_note: "Note from me: she went quiet after this",
+  },
+  "with blocks, typed text goes into the note",
+);
+assert.deepStrictEqual(
+  R.buildReplyInput({ typed: " hey, you free saturday? ", quotes: [], situation: null }),
+  { manual_text: "hey, you free saturday?", user_note: undefined },
+  "with no blocks, typed text is the chat, as before",
+);
+assert.deepStrictEqual(
+  R.buildReplyInput({ typed: "ok", quotes: [], situation: "Chat went dry", toneHint: "Funnier" }),
+  { manual_text: "ok", user_note: "Situation: chat went dry. Tone adjustment: make the reply funnier." },
+);
+assert.deepStrictEqual(
+  R.buildReplyInput({ typed: "", quotes: blocks.slice(0, 1), situation: null }),
+  { manual_text: "Them: Wouldn't you like to know 😏", user_note: undefined },
+);
+console.log("buildReplyInput + quotesToManualText: 5/5 pass");
+
+// The "replying to" quote and the context line.
+assert.strictEqual(R.replyingToQuote(blocks.slice(0, 2)), "Wouldn't you like to know 😏", "last Their message block");
+assert.strictEqual(R.replyingToQuote(blocks), "line one line two", "one line");
+assert.strictEqual(R.replyingToQuote([{ text: "mine", speaker: "me" }]), null, "no Their message block");
+assert.strictEqual(R.replyingToQuote([]), null);
+assert.strictEqual(R.replyingToQuote([{ text: "x".repeat(200), speaker: "them" }]).length, 90, "clipped");
+assert.strictEqual(
+  R.replyContextLine({ personName: "Aanya", languageLabel: "Hinglish", quote: "Wouldn't you like to know 😏" }),
+  "For Aanya · Hinglish · replying to “Wouldn't you like to know 😏”",
+);
+assert.strictEqual(R.replyContextLine({ personName: null, languageLabel: "Hindi" }), "Hindi");
+assert.strictEqual(R.replyContextLine({ personName: "Kabir", languageLabel: "English" }), "For Kabir · English");
+console.log("replyingToQuote + replyContextLine: 8/8 pass");
+
+// Input state (6.2).
+const input = (typed, shotCount = 0, quoteCount = 0) => ({ typed, shotCount, quoteCount });
+assert.strictEqual(R.isReplyInputEmpty(input("   ")), true);
+assert.strictEqual(R.isReplyInputEmpty(input("", 1)), false);
+assert.strictEqual(R.isReplyInputEmpty(input("", 0, 1)), false);
+assert.strictEqual(R.isReplyInputValid(input("")), false);
+assert.strictEqual(R.isReplyInputValid(input(" h i ")), false, "two characters that are not spaces");
+assert.strictEqual(R.isReplyInputValid(input("h e y")), true, "three characters that are not spaces");
+assert.strictEqual(R.isReplyInputValid(input("", 1)), true, "a screenshot is enough");
+assert.strictEqual(R.isReplyInputValid(input("", 0, 1)), true, "a pasted block is enough");
+console.log("reply input state: 8/8 pass");
+
+// Which reply is the pick (decision 2).
+assert.strictEqual(R.pickIndex(["a", "b", "c"]), 1);
+assert.strictEqual(R.pickIndex(["a", "b"]), 1);
+assert.strictEqual(R.pickIndex(["a"]), 0);
+assert.deepStrictEqual(R.alternativeIndices(["a", "b", "c"]), [0, 2]);
+assert.deepStrictEqual(R.alternativeIndices(["a"]), []);
+console.log("pickIndex + alternativeIndices: 5/5 pass");
+
+// Allowance chip.
+const usage = (count, limit = 10, plan = "free") => ({ daily_generation_count: count, daily_limit: limit, plan });
+assert.strictEqual(R.allowanceLabel(usage(0)), "10 left today");
+assert.strictEqual(R.allowanceLabel(usage(1)), "9 left today");
+assert.strictEqual(R.allowanceLabel(usage(10)), "0 left today");
+assert.strictEqual(R.allowanceLabel(usage(14)), "0 left today", "never negative");
+assert.strictEqual(R.allowanceLabel(usage(3, 10, "pro")), "Premium");
+assert.strictEqual(R.remainingReplies(usage(3, 10, "pro")), Infinity);
+assert.strictEqual(R.remainingReplies(usage(4, 12)), 8, "the limit comes from the usage object");
+console.log("allowanceLabel + remainingReplies: 7/7 pass");
+
+// Failure mapping (9.1).
+const failures = [
+  [{ response: { status: 429 } }, "limit"],
+  [{ response: { status: 413 } }, "too_large"],
+  [{ response: { status: 503 } }, "failed"],
+  [{ response: { status: 400 } }, "failed"],
+  [{ response: { status: 422 } }, "failed"],
+  [{ response: { status: 500 } }, "server"],
+  [{ response: { status: 502 } }, "server"],
+  [{ code: "ECONNABORTED", message: "timeout of 60000ms exceeded" }, "timeout"],
+  [{ code: "ETIMEDOUT" }, "timeout"],
+  [{ code: "ERR_NETWORK", message: "Network Error" }, "network"],
+  [{ code: "ERR_CANCELED", name: "CanceledError" }, "cancelled"],
+  [{ name: "AbortError" }, "cancelled"],
+  [null, "network"],
+];
+for (const [err, want] of failures) {
+  assert.strictEqual(R.classifyGenerationError(err), want, `classify ${JSON.stringify(err)}`);
+}
+// Rule 7: only a failure the server reports may say nothing was used.
+for (const kind of ["network", "timeout", "server", "failed"]) {
+  const banner = R.GENERATION_BANNERS[kind];
+  for (const text of [banner.body, banner.bodyOnReplies]) {
+    const says = /Nothing was used from your daily replies/.test(text);
+    assert.strictEqual(says, kind === "failed", `"Nothing was used" only on a reported failure (${kind})`);
+  }
+  // On Your replies the composer is empty, so nothing may say the message is there.
+  assert.ok(!/message is (still here|saved)/.test(banner.bodyOnReplies), `no message claim on replies (${kind})`);
+  assert.ok(banner.body.includes(banner.bodyOnReplies), `same wording in both places (${kind})`);
+}
+assert.strictEqual(R.failureReason("limit"), "limit");
+assert.strictEqual(R.failureReason("network"), "network");
+assert.strictEqual(R.failureReason("timeout"), "network");
+assert.strictEqual(R.failureReason("server"), "other");
+console.log(`classifyGenerationError: ${failures.length}/${failures.length} pass, banners and reasons: 8/8 pass`);
+
+// Insight.
+assert.strictEqual(R.safeInsight(null), null);
+assert.strictEqual(R.safeInsight({ temperature: "hot", noticing: [], whats_going_on: "x", wingman_advice: "y" }), null);
+assert.strictEqual(R.safeInsight({ temperature: "warm", noticing: [], whats_going_on: " ", wingman_advice: "y" }), null);
+assert.deepStrictEqual(
+  R.safeInsight({ temperature: "warm", noticing: ["a", "", "b", "c", "d"], whats_going_on: "x", wingman_advice: "y" }).noticing,
+  ["a", "b", "c"],
+);
+assert.strictEqual(R.joinSentences(["Short and teasing", "It ends with a question?", " "]), "Short and teasing. It ends with a question?");
+assert.strictEqual(R.stripEllipsis("Reading your draft…"), "Reading your draft");
+assert.strictEqual(R.stripEllipsis("Reading the room..."), "Reading the room");
+assert.strictEqual(R.buildGenerationStages("Aanya")[1], "Checking what you told me about Aanya");
+assert.strictEqual(R.buildGenerationStages(null)[0], "Reading the conversation");
+console.log("safeInsight, joinSentences, stages: 9/9 pass");
+
+// People on Reply home.
+assert.strictEqual(R.pronounFor("Women"), "her");
+assert.strictEqual(R.pronounFor("Men"), "him");
+assert.strictEqual(R.pronounFor("Everyone"), "them");
+assert.strictEqual(R.pronounFor(undefined), "them");
+assert.strictEqual(R.stageLine({ relationship_stage: "Talking stage", stage: "Old", stage_duration: "3 weeks" }), "Talking stage · 3 weeks");
+assert.strictEqual(R.stageLine({ stage: "College friend" }), "College friend", "falls back to stage");
+assert.strictEqual(R.stageLine({}), "");
+const person = (over) => ({ id: "p1", nickname: "Aanya", relationship_stage: "Talking stage", ...over });
+assert.strictEqual(
+  R.lastConversationLine(person({ timeline: [{ title: "First chat" }, { title: "Saturday chai" }, { title: "Trip", upcoming: true }] })),
+  "Last conversation: Saturday chai",
+);
+assert.strictEqual(
+  R.lastConversationLine(person({ timeline: [{ title: "Saturday chai" }, { title: R.SENT_REPLY_TITLE }] })),
+  "Last conversation: Saturday chai",
+  "a saved reply is not a conversation title",
+);
+assert.strictEqual(R.lastConversationLine(person({ timeline: [] })), "Talking stage", "no timeline: the stage line");
+const people = [
+  { id: "a", nickname: "A", created_at: "2026-01-01" },
+  { id: "b", nickname: "B", created_at: "2026-03-01" },
+];
+assert.strictEqual(R.recentPerson(people, "a").id, "a", "the last person used");
+assert.strictEqual(R.recentPerson(people, "gone").id, "b", "falls back to the newest card");
+assert.strictEqual(R.recentPerson([], "a"), null);
+const top = (over) =>
+  R.homeTopBlock({ hasInput: false, hasRealReply: true, personSelected: false, hasRecentPerson: true, personDismissed: false, ...over });
+assert.strictEqual(top({ hasInput: true }), "none");
+assert.strictEqual(top({ hasRealReply: false }), "example");
+assert.strictEqual(top({ hasInput: true, hasRealReply: false }), "none", "input wins over the example");
+assert.strictEqual(top({}), "pickup");
+assert.strictEqual(top({ personSelected: true }), "chips");
+assert.strictEqual(top({ hasRecentPerson: false }), "chips");
+assert.strictEqual(top({ personDismissed: true }), "chips");
+assert.strictEqual(top({ hasInput: true, situationSelected: true }), "chips", "a selected chip stays visible");
+assert.strictEqual(top({ hasRealReply: false, situationSelected: true }), "chips");
+console.log("pronoun, stage line, pick up line, recent person, top block: 22/22 pass");
+
+// Pending guesses: on the phone only, at most 3 per person, dropped after 14 days.
+const nowG = new Date("2026-12-07T10:00:00Z");
+const daysAgo = (n) => new Date(nowG.getTime() - n * 86400000).toISOString();
+const guesses = [
+  { text: "Likes chai", kind: "like", at: daysAgo(1) },
+  { text: "Hates calls", kind: "avoid", at: daysAgo(15) },
+  { text: "likes chai ", kind: "like", at: daysAgo(3) },
+  { text: "Birthday in August", kind: "date", at: daysAgo(13) },
+  { text: "Runs on Sundays", kind: "like", at: daysAgo(2) },
+  { text: "Loves indie cafes", kind: "like", at: daysAgo(4) },
+];
+const pruned = R.prunePendingGuesses(guesses, nowG);
+assert.deepStrictEqual(pruned.map((g) => g.text), ["Likes chai", "Runs on Sundays", "Loves indie cafes"]);
+const added = R.addPendingGuesses(
+  [{ text: "Likes chai", kind: "like", at: daysAgo(1) }],
+  [{ text: "likes chai", kind: "like" }, { text: "Has a dog", kind: "like" }, { text: "Vegetarian", kind: "like" }, { text: " ", kind: "like" }],
+  [{ text: "vegetarian" }],
+  nowG,
+);
+assert.deepStrictEqual(added.map((g) => g.text), ["Has a dog", "Likes chai"], "skips saved facts and repeats");
+assert.strictEqual(R.addPendingGuesses([], [], [], nowG).length, 0);
+console.log("pending guesses: 3/3 pass");

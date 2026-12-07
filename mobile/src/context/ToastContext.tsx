@@ -4,8 +4,10 @@
 // icon name to use a different one (for example the clipboard).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
+import { useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "@/src/components/Icon";
+import { NAV_CLEARANCE, NAV_HEIGHT, navBottomOffset } from "@/src/components/navMetrics";
 import { colors, fonts, layout, motion, radius, shadows } from "@/src/theme";
 
 type ToastKind = "default" | "success" | "error";
@@ -29,6 +31,12 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const insets = useSafeAreaInsets();
+  // Tab screens have the floating bottom navigation. Pushed screens do not,
+  // so there the toast sits just above the bottom safe area.
+  const onTabs = (useSegments() as string[])[0] === "(tabs)";
+  const bottom = onTabs
+    ? navBottomOffset(insets.bottom) + NAV_HEIGHT + NAV_CLEARANCE
+    : Math.max(insets.bottom, 12) + 12;
   const [toast, setToast] = useState<ToastState | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(8)).current;
@@ -73,8 +81,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           pointerEvents="none"
           style={[
             styles.wrap,
-            // Clears the bottom navigation (68 plus the safe area) on tab screens.
-            { bottom: insets.bottom + 84 },
+            // 12 above the floating bottom navigation on tab screens.
+            { bottom },
             { opacity, transform: [{ translateY }] },
           ]}
         >

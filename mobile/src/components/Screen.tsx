@@ -1,9 +1,9 @@
 // Screen scaffold: solid ivory, safe area, scrollable content.
 // Side padding is 20 (16 on a 320 wide phone, 24 on brand screens). On a
 // tablet or desktop the content keeps to one centred 480 column on ivory.
-// The bottom navigation is a solid bar below the content now, so
-// `bottomTabSpacing` only adds normal breathing room, not space for a
-// floating bar.
+// The bottom navigation floats over a tab screen, so `bottomTabSpacing` adds
+// the bar height plus its offset plus 12 and the last content clears the bar.
+// The bar hides while the keyboard is open, and so does that extra space.
 import React from "react";
 import {
   KeyboardAvoidingView,
@@ -17,6 +17,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { NAV_CLEARANCE, tabBarSpace } from "@/src/components/navMetrics";
+import { useKeyboardVisible } from "@/src/hooks/useKeyboardVisible";
 import { colors, layout } from "@/src/theme";
 
 type Props = {
@@ -36,7 +38,6 @@ type Props = {
   testID?: string;
 };
 
-const TAB_SCREEN_BOTTOM = 16;
 
 /**
  * The side padding for the current window: 20 for a normal screen, 24 for a
@@ -65,8 +66,12 @@ export const Screen: React.FC<Props> = ({
   const insets = useSafeAreaInsets();
   const padded = useSidePadding(padding === "brand" ? "brand" : "screen");
   const side = padding === "none" ? 0 : padded;
-  // On a tab screen the bar below already sits above the home indicator.
-  const bottomPad = bottomTabSpacing ? TAB_SCREEN_BOTTOM : Math.max(insets.bottom, 16);
+  const keyboardVisible = useKeyboardVisible();
+  const bottomPad = bottomTabSpacing
+    ? keyboardVisible
+      ? NAV_CLEARANCE
+      : tabBarSpace(insets.bottom)
+    : Math.max(insets.bottom, 16);
   const topPad = noTopInset ? 0 : insets.top;
 
   const inner = scroll ? (

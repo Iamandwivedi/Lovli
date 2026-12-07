@@ -178,9 +178,18 @@ export const radius = {
   pill: 999, // chip and pill
 } as const;
 
-// Elevation: borders first. Only things that float get a shadow: the toast
-// and the dialog. Sheets use the scrim. Cards never have a shadow.
+// Elevation: borders first. Only things that float get a shadow: the toast,
+// the dialog and the bottom navigation. Sheets use the scrim. Cards never
+// have a shadow.
 export const shadows = {
+  // design: 0 8 24 rgba(17,24,39,0.10)
+  nav: {
+    shadowColor: tokens.shadow,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 6,
+  },
   // design: 0 8 24 rgba(17,24,39,0.18)
   float: {
     shadowColor: tokens.shadow,

@@ -133,20 +133,23 @@ export const Button: React.FC<ButtonProps> = ({
   const isText = variant === "text";
   const { focusProps, ringStyle } = useFocusRing();
 
-  const press = useSharedValue(0);
-  const animatedFill = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      press.value,
-      [0, 1],
-      [palette.fill, palette.fillPressed],
-    ),
-  }));
-
   // A disabled filled button swaps to the disabled fill. A disabled outlined
   // or text button keeps its surface and only greys the label.
   const showDisabled = disabled && !loading;
   const labelColor = showDisabled ? colors.disabledText : palette.label;
   const staticFill = showDisabled && filled ? colors.disabledFill : null;
+
+  // One animated style owns the fill in every state. Swapping between an
+  // animated style and a plain one leaves the last animated colour on the
+  // view, so a button that became disabled kept its brand fill.
+  const press = useSharedValue(0);
+  const { fill, fillPressed } = palette;
+  const animatedFill = useAnimatedStyle(
+    () => ({
+      backgroundColor: staticFill ?? interpolateColor(press.value, [0, 1], [fill, fillPressed]),
+    }),
+    [staticFill, fill, fillPressed],
+  );
 
   const renderIcon = (icon: IconName | React.ReactElement | undefined) => {
     if (!icon) return null;
@@ -186,10 +189,7 @@ export const Button: React.FC<ButtonProps> = ({
       {isText ? null : (
         <Animated.View
           pointerEvents="none"
-          style={[
-            styles.fill,
-            staticFill ? { backgroundColor: staticFill } : animatedFill,
-          ]}
+          style={[styles.fill, animatedFill]}
         />
       )}
       {loading ? (

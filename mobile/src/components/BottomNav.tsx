@@ -1,19 +1,26 @@
-// Bottom navigation: a solid bar, not floating. White, hairline border on
-// top, padding 8 8 plus the bottom safe area. Four tabs, each flex 1, min
-// height 52: a 56 by 30 pill holding a 22 icon, then the label.
-// Active: cobalt icon and label (700), pill filled with brand tint.
-// Inactive: secondary text (600), pill transparent.
+// Bottom navigation: a floating pill (spec 9.1, decided 2026-12-07).
+// It sits 16 from the left and right edges, its bottom at the safe area plus
+// 8 (never under 12), and at most 400 wide and centred on a wide screen.
+// Height 64, radius 999, padding 6, white, hairline border and `shadows.nav`.
+// Nothing behind it: no blur and no backdrop, content shows underneath.
 //
-// Driven by the swipe pager navigator (src/navigation/swipe-tabs.ts). The
-// selection haptic fires on every tab change.
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// Four tabs, each flex 1: a 22 icon with the label under it. The active tab
+// has a brand tint pill filling it, and that pill slides to the new tab in
+// 250ms (it jumps under Reduce Motion). The bar hides while the keyboard is
+// open. Driven by the swipe pager navigator (src/navigation/swipe-tabs.ts);
+// the selection haptic fires on every tab change.
+import React, { useEffect, useState } from "react";
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
 import type { MaterialTopTabBarProps } from "@react-navigation/material-top-tabs";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "@/src/components/Icon";
 import { useFocusRing } from "@/src/components/focus";
+import { NAV_HEIGHT, NAV_MAX_WIDTH, NAV_SIDE, navBottomOffset } from "@/src/components/navMetrics";
+import { useKeyboardVisible } from "@/src/hooks/useKeyboardVisible";
+import { useReduceMotion } from "@/src/hooks/useReduceMotion";
 import { haptic } from "@/src/lib/haptics";
-import { colors, layout, radius, textStyles } from "@/src/theme";
+import { colors, radius, shadows, textStyles } from "@/src/theme";
 
 export const NAV_TABS: Record<string, { icon: IconName; label: string }> = {
   reply: { icon: "message-square", label: "Reply" },
@@ -22,52 +29,7 @@ export const NAV_TABS: Record<string, { icon: IconName; label: string }> = {
   more: { icon: "grid", label: "More" },
 };
 
-type TabProps = {
-  label: string;
-  icon: IconName;
-  focused: boolean;
-  onPress: () => void;
-  onLongPress: () => void;
-  accessibilityLabel?: string;
-  testID?: string;
-};
-
-const Tab: React.FC<TabProps> = ({
-  label,
-  icon,
-  focused,
-  onPress,
-  onLongPress,
-  accessibilityLabel,
-  testID,
-}) => {
-  const { focusProps, ringStyle } = useFocusRing();
-  const color = focused ? colors.brand : colors.textSecondary;
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: focused }}
-      accessibilityLabel={accessibilityLabel || label}
-      testID={testID}
-      android_ripple={{ color: "transparent" }}
-      {...focusProps}
-      style={[styles.tab, ringStyle]}
-    >
-      <View style={[styles.pill, focused && styles.pillActive]}>
-        <Icon name={icon} size={22} color={color} />
-      </View>
-      <Text
-        style={[focused ? textStyles.tabLabelActive : textStyles.tabLabel, { color }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.3}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-};
+const SLIDE_MS = 250;
 
 export type BottomNavItem = {
   key: string;
@@ -80,35 +42,75 @@ export type BottomNavItem = {
   testID?: string;
 };
 
-/** The bar itself, with no navigator attached. Also used by the dev gallery. */
-export const BottomNavView: React.FC<{ items: BottomNavItem[]; bottomInset?: number }> = ({
-  items,
-  bottomInset = 0,
-}) => (
-  <View
-    style={[styles.bar, { paddingBottom: 8 + bottomInset }]}
-    accessibilityRole="tablist"
-    testID="bottom-nav"
-  >
-    <View style={styles.inner}>
-      {items.map((item) => (
-        <Tab
-          key={item.key}
-          label={item.label}
-          icon={item.icon}
-          focused={item.focused}
-          onPress={item.onPress}
-          onLongPress={item.onLongPress || (() => {})}
-          accessibilityLabel={item.accessibilityLabel}
-          testID={item.testID}
-        />
-      ))}
+const Tab: React.FC<{ item: BottomNavItem }> = ({ item }) => {
+  const { focusProps, ringStyle } = useFocusRing();
+  const color = item.focused ? colors.brand : colors.textSecondary;
+  return (
+    <Pressable
+      onPress={item.onPress}
+      onLongPress={item.onLongPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: item.focused }}
+      accessibilityLabel={item.accessibilityLabel || item.label}
+      testID={item.testID}
+      android_ripple={{ color: "transparent" }}
+      {...focusProps}
+      style={[styles.tab, ringStyle]}
+    >
+      <Icon name={item.icon} size={22} color={color} />
+      <Text
+        style={[item.focused ? textStyles.tabLabelActive : textStyles.tabLabel, { color }]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
+        {item.label}
+      </Text>
+    </Pressable>
+  );
+};
+
+/** The pill itself, with no navigator attached. Also used by the dev gallery. */
+export const BottomNavPill: React.FC<{ items: BottomNavItem[] }> = ({ items }) => {
+  const reduceMotion = useReduceMotion();
+  const [rowWidth, setRowWidth] = useState(0);
+  const activeIndex = Math.max(0, items.findIndex((i) => i.focused));
+  const position = useSharedValue(activeIndex);
+
+  useEffect(() => {
+    position.value = reduceMotion
+      ? activeIndex
+      : withTiming(activeIndex, { duration: SLIDE_MS, easing: Easing.out(Easing.cubic) });
+  }, [activeIndex, position, reduceMotion]);
+
+  const tabWidth = items.length > 0 ? rowWidth / items.length : 0;
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: position.value * tabWidth }],
+  }));
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const next = e.nativeEvent.layout.width;
+    setRowWidth((current) => (Math.abs(current - next) > 0.5 ? next : current));
+  };
+
+  return (
+    <View style={styles.bar} accessibilityRole="tablist" testID="bottom-nav">
+      <View style={styles.row} onLayout={onLayout}>
+        {tabWidth > 0 ? (
+          <Animated.View pointerEvents="none" style={[styles.activePill, { width: tabWidth }, pillStyle]} />
+        ) : null}
+        {items.map((item) => (
+          <Tab key={item.key} item={item} />
+        ))}
+      </View>
     </View>
-  </View>
-);
+  );
+};
 
 export const BottomNav: React.FC<MaterialTopTabBarProps> = ({ state, descriptors, navigation }) => {
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
+  if (keyboardVisible) return null;
+
   const items: BottomNavItem[] = state.routes.map((route, index) => {
     const focused = state.index === index;
     const options = descriptors[route.key]?.options ?? {};
@@ -134,38 +136,51 @@ export const BottomNav: React.FC<MaterialTopTabBarProps> = ({ state, descriptors
       testID: options.tabBarButtonTestID,
     };
   });
-  return <BottomNavView items={items} bottomInset={insets.bottom} />;
+
+  return (
+    // Absolutely placed, so it takes no room in the layout and content runs
+    // underneath it. Tab screens add their own bottom padding (navMetrics).
+    <View
+      pointerEvents="box-none"
+      style={[styles.floating, { bottom: navBottomOffset(insets.bottom) }]}
+    >
+      <BottomNavPill items={items} />
+    </View>
+  );
 };
 
 const styles = StyleSheet.create({
-  bar: {
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 8,
-    paddingHorizontal: 8,
+  floating: {
+    position: "absolute",
+    left: NAV_SIDE,
+    right: NAV_SIDE,
+    alignItems: "center",
   },
-  // Tablet and desktop: the tabs stay in the same centred column as content.
-  inner: {
-    flexDirection: "row",
+  bar: {
     width: "100%",
-    maxWidth: layout.maxContentWidth,
-    alignSelf: "center",
+    maxWidth: NAV_MAX_WIDTH,
+    height: NAV_HEIGHT,
+    borderRadius: radius.pill,
+    padding: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.nav,
+  },
+  row: { flex: 1, flexDirection: "row" },
+  activePill: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandTint,
   },
   tab: {
     flex: 1,
-    minHeight: 52,
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
-    borderRadius: radius.small,
-  },
-  pill: {
-    width: 56,
-    height: 30,
+    gap: 2,
     borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  pillActive: { backgroundColor: colors.brandTint },
 });

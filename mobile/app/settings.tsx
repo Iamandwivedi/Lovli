@@ -20,7 +20,7 @@ import { flags } from "@/src/config/flags";
 import { haptic } from "@/src/lib/haptics";
 import { applyAppSwitcherProtection } from "@/src/lib/screen-privacy";
 import { savePrefs as persistPrefs } from "@/src/lib/user-prefs";
-import { PrivacySheet } from "@/src/components/PrivacySheet";
+import { deleteAllSavedData } from "@/src/lib/delete-data";
 import { storage } from "@/src/utils/storage";
 import { ensureNotifPermission, resyncNotificationsFromStorage } from "@/src/utils/notifications";
 import { ASK_PENDING_KEY, ASK_THREAD_KEY, PREFS_KEY } from "@/src/config/storage-keys";
@@ -52,7 +52,6 @@ export default function SettingsScreen() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [picker, setPicker] = useState<null | "language" | "vibe" | "dating">(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [memoriesDeleteError, setMemoriesDeleteError] = useState<string | null>(null);
@@ -134,17 +133,8 @@ export default function SettingsScreen() {
     setDeleting(true);
     setMemoriesDeleteError(null);
     try {
-      const cards = await listMemoryCards();
-      for (const c of cards) await deleteMemoryCard(c.id);
-      await deleteAllGenerations(); // wipes stored results (RECENT strip)
-      // PR-M4: learned style memory goes too — resets must never diverge.
-      await deleteLearnedMemory();
-      // The Ask Lovli thread now lives server-side, so clearing it locally is
-      // not enough — it would come straight back on the next sign-in.
-      await deleteAskThread();
-      await storage.removeItem(ASK_THREAD_KEY);
-      await storage.removeItem(ASK_PENDING_KEY);
-      resyncNotificationsFromStorage(); // cards are gone → reminders cancel too
+      // One shared function, so this and What Lovli keeps remove the same things.
+      await deleteAllSavedData();
       setConfirmOpen(false);
       setConfirmText("");
       toast.success("Gone. Every memory, wiped clean.");
@@ -284,7 +274,7 @@ export default function SettingsScreen() {
         <ToggleRow label="Hide chats in app switcher" value={prefs.app_switcher_blur}
           onToggle={toggleAppSwitcherBlur} testID="toggle-app-switcher" />
         <View style={styles.divider} />
-        <ValueRow label="How Lovli handles your chats" value="" onPress={() => setPrivacyOpen(true)} testID="settings-row-privacy" />
+        <ValueRow label="How Lovli handles your chats" value="" onPress={() => router.push("/settings/privacy")} testID="settings-row-privacy" />
         <View style={styles.divider} />
         <ValueRow label="Delete my memories" value="" destructive onPress={() => setConfirmOpen(true)} testID="settings-row-delete" />
         <View style={styles.divider} />
@@ -324,7 +314,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
 
-      <PrivacySheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
 
       {/* Delete memories confirm */}
       <ConfirmDeleteSheet

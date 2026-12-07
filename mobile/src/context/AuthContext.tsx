@@ -20,7 +20,10 @@ import {
   ASK_THREAD_KEY,
   GOAL_KEY,
   LAST_INTENT_KEY,
+  NOTES_PREFS_KEY,
+  PENDING_GUESSES_KEY,
   PREFS_KEY,
+  REPLY_LOCAL_KEY,
 } from "@/src/config/storage-keys";
 import { cancelAllNotifications, resyncNotificationsFromStorage } from "@/src/utils/notifications";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
@@ -67,6 +70,9 @@ const LOCAL_SESSION_KEYS = [
   PREFS_KEY,
   GOAL_KEY,
   LAST_INTENT_KEY,
+  NOTES_PREFS_KEY,
+  PENDING_GUESSES_KEY,
+  REPLY_LOCAL_KEY,
 ];
 
 // How a session came to exist, for the signup and login analytics events.

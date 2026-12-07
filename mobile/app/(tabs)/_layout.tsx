@@ -1,8 +1,8 @@
 // Bottom tab layout, 4 tabs: Reply, Ask Lovli, People, More.
 //
 // Backed by a swipe pager (see src/navigation/swipe-tabs.ts) so the tabs move
-// left and right like Instagram or WhatsApp. The bar is the solid BottomNav:
-// it sits below the content, it does not float over it.
+// left and right like Instagram or WhatsApp. The bar is the floating BottomNav
+// pill: it sits over the content, and tab screens pad their bottom to clear it.
 //
 // The People tab keeps its route name, `memory`, so deep links, analytics
 // screen names and testIDs stay stable. Only what the user sees changed.

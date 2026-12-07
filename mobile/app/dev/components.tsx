@@ -10,12 +10,12 @@ import { AppHeader } from "@/src/components/AppHeader";
 import { Avatar } from "@/src/components/Avatar";
 import { Badge } from "@/src/components/Badge";
 import { Banner } from "@/src/components/Banner";
-import { BottomNavView, NAV_TABS } from "@/src/components/BottomNav";
+import { BottomNavPill, NAV_TABS } from "@/src/components/BottomNav";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { ChatBubble } from "@/src/components/ChatBubble";
 import { Chip } from "@/src/components/Chip";
-import { Composer, ComposerShot } from "@/src/components/Composer";
+import { Composer, ComposerQuote, ComposerShot } from "@/src/components/Composer";
 import { Dialog } from "@/src/components/Dialog";
 import { EmptyState } from "@/src/components/EmptyState";
 import { GroupedList, ListRow } from "@/src/components/GroupedList";
@@ -139,6 +139,14 @@ export default function DevComponents() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [quotes, setQuotes] = useState<ComposerQuote[]>([
+    { id: "1", text: "Me: same, we should do it again", speaker: "me" },
+    {
+      id: "2",
+      text: "wouldn't you like to know 😏 honestly I had the best time on Saturday and I keep thinking about that chai place, we have to go back there soon, maybe this weekend if you are free?",
+      speaker: "them",
+    },
+  ]);
   const [person, setPerson] = useState<"aanya" | "kabir" | null>("aanya");
 
   if (!__DEV__) return <Redirect href="/" />;
@@ -351,17 +359,15 @@ export default function DevComponents() {
         </Section>
 
         <Section title="Bottom navigation">
-          <Card padded={false} style={styles.frame}>
-            <BottomNavView
-              items={Object.entries(NAV_TABS).map(([key, meta]) => ({
-                key,
-                label: meta.label,
-                icon: meta.icon,
-                focused: tab === key,
-                onPress: () => setTab(key),
-              }))}
-            />
-          </Card>
+          <BottomNavPill
+            items={Object.entries(NAV_TABS).map(([key, meta]) => ({
+              key,
+              label: meta.label,
+              icon: meta.icon,
+              focused: tab === key,
+              onPress: () => setTab(key),
+            }))}
+          />
         </Section>
 
         <Section title="Avatars">
@@ -411,6 +417,22 @@ export default function DevComponents() {
               style={{ flex: 1 }}
             />
           </View>
+          <Note>Pasted messages (tap a label to flip it)</Note>
+          <Composer
+            value="She went quiet after this. I want to keep it light."
+            onChangeText={noop}
+            onUpload={noop}
+            onPaste={() =>
+              setQuotes((q) => [...q, { id: String(q.length + 1), text: "haha maybe", speaker: "them" }])
+            }
+            quotes={quotes}
+            onToggleQuote={(id) =>
+              setQuotes((q) =>
+                q.map((x) => (x.id === id ? { ...x, speaker: x.speaker === "them" ? "me" : "them" } : x)),
+              )
+            }
+            onRemoveQuote={(id) => setQuotes((q) => q.filter((x) => x.id !== id))}
+          />
           <Note>Uploading</Note>
           <Composer value="" onChangeText={noop} onUpload={noop} onPaste={noop} shots={[shot("1", "uploading")]} onCancelShot={noop} />
           <Note>Added (real image)</Note>
@@ -498,15 +520,15 @@ export default function DevComponents() {
           <PickCard
             text="Oh I already know. I just wanted to hear you say it. 😉"
             tone="Playful"
+            index={1}
             onCopy={() => toast.success("Copied. Go send it.")}
-            onEdit={noop}
             onRegenerate={noop}
           />
           <View>
             <SectionLabel>Other ways to say it</SectionLabel>
             <View style={{ gap: 10 }}>
-              <AltReplyCard text="I would, actually. Tell me over chai on Saturday?" tone="Direct" onCopy={noop} onEdit={noop} />
-              <AltReplyCard text="Okay, now I'm properly curious. What's the story?" tone="Sincere" onCopy={noop} onEdit={noop} />
+              <AltReplyCard text="I would, actually. Tell me over chai on Saturday?" tone="Direct" index={0} onCopy={noop} />
+              <AltReplyCard text="Okay, now I'm properly curious. What's the story?" tone="Sincere" index={2} onCopy={noop} />
             </View>
           </View>
         </Section>

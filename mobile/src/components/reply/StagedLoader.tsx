@@ -15,21 +15,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { AmbientGlow } from "@/src/components/AmbientGlow";
 import { useReduceMotion } from "@/src/hooks/useReduceMotion";
+import { STAGE_MS, buildGenerationStages } from "@/src/utils/reply-logic";
 import { colors, typography } from "@/src/theme";
 
-/** Minimum dwell per stage. The last stage holds until the request resolves. */
-export const STAGE_MS = 700;
-
-export function buildGenerationStages(personName?: string | null): string[] {
-  return [
-    "Reading the last few messages",
-    personName
-      ? `Checking what you told me about ${personName}`
-      : "Checking what you've told me so far",
-    "Reading the room",
-    "Writing three options",
-  ];
-}
+// The labels and their timing live with the rest of the reply logic.
+export { STAGE_MS, buildGenerationStages };
 
 export const GENERATION_STAGES = buildGenerationStages(null);
 

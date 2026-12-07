@@ -6,116 +6,194 @@
 //
 // AltReplyCard is one of the "Other ways to say it" cards: a white card with
 // the tone label, the reply in 16 / 1.5, and plain copy and edit icon buttons.
-import React from "react";
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+//
+// Editing happens in place: "Edit" turns the reply into a text field and the
+// button into "Done". Copying always copies what is on screen, edits
+// included, and an edit is reported once, when it is finished.
+import React, { useRef, useState } from "react";
+import { StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from "react-native";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { PICK_LABEL } from "@/src/components/ChatBubble";
 import { IconButton } from "@/src/components/IconButton";
+import { haptic } from "@/src/lib/haptics";
 import { colors, fontFor, fonts, radius } from "@/src/theme";
 
-type PickProps = {
+type Shared = {
   text: string;
   /** Tone label from `reply_labels`, for example "Playful". */
   tone?: string;
-  onCopy: () => void;
-  onEdit: () => void;
-  onRegenerate: () => void;
+  /** Position in the server's list. Names the testIDs, as before. */
+  index?: number;
+  /** Gets the text as it stands, edits included. */
+  onCopy: (text: string) => void;
+  /** Called once per finished edit that changed the text. */
+  onEditCommitted?: (original: string, edited: string) => void;
+  style?: StyleProp<ViewStyle>;
+};
+
+const useEditableReply = (text: string, onEditCommitted?: Shared["onEditCommitted"]) => {
+  const [value, setValue] = useState(text);
+  const [editing, setEditing] = useState(false);
+  const lastCommitted = useRef(text);
+
+  const commit = () => {
+    if (value !== lastCommitted.current) {
+      lastCommitted.current = value;
+      onEditCommitted?.(text, value);
+    }
+  };
+  const toggleEdit = () => {
+    haptic.selection();
+    if (editing) commit(); // "Done" means the edit is final.
+    setEditing(!editing);
+  };
+  return { value, setValue, editing, toggleEdit, commit };
+};
+
+type PickProps = Shared & {
+  /** Leave out to hide the regenerate button (the example flow). */
+  onRegenerate?: () => void;
   /** Lock the actions while a new set is being written. */
   busy?: boolean;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
 };
 
 export const PickCard: React.FC<PickProps> = ({
   text,
   tone,
+  index = 0,
   onCopy,
-  onEdit,
+  onEditCommitted,
   onRegenerate,
   busy = false,
   style,
-  testID,
-}) => (
-  <View style={[styles.pick, style]} testID={testID}>
-    <View style={styles.pickHeader}>
-      <Text style={styles.pickLabel}>{PICK_LABEL}</Text>
-      {tone ? <Text style={styles.pickTone}>{tone}</Text> : null}
+}) => {
+  const { value, setValue, editing, toggleEdit, commit } = useEditableReply(text, onEditCommitted);
+  return (
+    <View style={[styles.pick, style]} testID={`reply-card-${index}`}>
+      <View style={styles.pickHeader}>
+        <Text style={styles.pickLabel}>{PICK_LABEL}</Text>
+        {tone ? (
+          <Text style={styles.pickTone} testID={`reply-tone-label-${index}`}>
+            {tone}
+          </Text>
+        ) : null}
+      </View>
+      {editing ? (
+        <TextInput
+          value={value}
+          onChangeText={setValue}
+          multiline
+          autoFocus
+          cursorColor={colors.brand}
+          selectionColor={colors.brand}
+          accessibilityLabel="Edit reply"
+          testID={`reply-edit-input-${index}`}
+          style={[styles.pickText, styles.editField, { fontFamily: fontFor(value, "semibold") }]}
+        />
+      ) : (
+        <Text
+          style={[styles.pickText, { fontFamily: fontFor(value, "semibold") }]}
+          selectable
+          testID={`reply-text-${index}`}
+        >
+          {value}
+        </Text>
+      )}
+      <View style={styles.pickActions}>
+        <Button
+          label="Copy reply"
+          iconLeft="copy"
+          size="small"
+          onPress={() => {
+            commit();
+            onCopy(value);
+          }}
+          disabled={busy || !value.trim()}
+          style={styles.copy}
+          testID={`reply-copy-${index}`}
+        />
+        <Button
+          label={editing ? "Done" : "Edit"}
+          iconLeft={editing ? "check" : "pencil"}
+          variant="secondary"
+          size="small"
+          onPress={toggleEdit}
+          disabled={busy}
+          accessibilityLabel={editing ? "Done editing" : "Edit this reply"}
+          style={styles.edit}
+          testID={`reply-edit-${index}`}
+        />
+        {onRegenerate ? (
+          <IconButton
+            icon="refresh"
+            variant="outlined"
+            accessibilityLabel="Regenerate this reply"
+            onPress={onRegenerate}
+            disabled={busy}
+            testID="reply-regenerate"
+          />
+        ) : null}
+      </View>
     </View>
-    <Text style={[styles.pickText, { fontFamily: fontFor(text, "semibold") }]} selectable>
-      {text}
-    </Text>
-    <View style={styles.pickActions}>
-      <Button
-        label="Copy reply"
-        iconLeft="copy"
-        size="small"
-        onPress={onCopy}
-        disabled={busy}
-        style={styles.copy}
-        testID={testID ? `${testID}-copy` : undefined}
-      />
-      <Button
-        label="Edit"
-        iconLeft="pencil"
-        variant="secondary"
-        size="small"
-        onPress={onEdit}
-        disabled={busy}
-        style={styles.edit}
-        testID={testID ? `${testID}-edit` : undefined}
-      />
-      <IconButton
-        icon="refresh"
-        variant="outlined"
-        accessibilityLabel="Regenerate this reply"
-        onPress={onRegenerate}
-        disabled={busy}
-        testID={testID ? `${testID}-regenerate` : undefined}
-      />
-    </View>
-  </View>
-);
-
-type AltProps = {
-  text: string;
-  tone?: string;
-  onCopy: () => void;
-  onEdit: () => void;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
+  );
 };
 
-export const AltReplyCard: React.FC<AltProps> = ({ text, tone, onCopy, onEdit, style, testID }) => (
-  <Card style={style} testID={testID}>
-    <View style={styles.altRow}>
-      <View style={styles.altTexts}>
-        {tone ? <Text style={styles.altTone}>{tone}</Text> : null}
-        <Text style={[styles.altText, { fontFamily: fontFor(text) }]} selectable>
-          {text}
-        </Text>
+export const AltReplyCard: React.FC<Shared> = ({ text, tone, index = 0, onCopy, onEditCommitted, style }) => {
+  const { value, setValue, editing, toggleEdit, commit } = useEditableReply(text, onEditCommitted);
+  return (
+    <Card style={style} testID={`reply-card-${index}`}>
+      <View style={styles.altRow}>
+        <View style={styles.altTexts}>
+          {tone ? (
+            <Text style={styles.altTone} testID={`reply-tone-label-${index}`}>
+              {tone}
+            </Text>
+          ) : null}
+          {editing ? (
+            <TextInput
+              value={value}
+              onChangeText={setValue}
+              multiline
+              autoFocus
+              cursorColor={colors.brand}
+              selectionColor={colors.brand}
+              accessibilityLabel="Edit reply"
+              testID={`reply-edit-input-${index}`}
+              style={[styles.altText, styles.editField, { fontFamily: fontFor(value) }]}
+            />
+          ) : (
+            <Text style={[styles.altText, { fontFamily: fontFor(value) }]} selectable testID={`reply-text-${index}`}>
+              {value}
+            </Text>
+          )}
+        </View>
+        <View style={styles.altActions}>
+          <IconButton
+            icon="copy"
+            accessibilityLabel="Copy this reply"
+            color={colors.textSecondary}
+            iconSize={19}
+            onPress={() => {
+              commit();
+              onCopy(value);
+            }}
+            disabled={!value.trim()}
+            testID={`reply-copy-${index}`}
+          />
+          <IconButton
+            icon={editing ? "check" : "pencil"}
+            accessibilityLabel={editing ? "Done editing" : "Edit this reply"}
+            color={editing ? colors.brand : colors.textSecondary}
+            iconSize={19}
+            onPress={toggleEdit}
+            testID={`reply-edit-${index}`}
+          />
+        </View>
       </View>
-      <View style={styles.altActions}>
-        <IconButton
-          icon="copy"
-          accessibilityLabel="Copy this reply"
-          color={colors.textSecondary}
-          iconSize={19}
-          onPress={onCopy}
-          testID={testID ? `${testID}-copy` : undefined}
-        />
-        <IconButton
-          icon="pencil"
-          accessibilityLabel="Edit this reply"
-          color={colors.textSecondary}
-          iconSize={19}
-          onPress={onEdit}
-          testID={testID ? `${testID}-edit` : undefined}
-        />
-      </View>
-    </View>
-  </Card>
-);
+    </Card>
+  );
+};
 
 const styles = StyleSheet.create({
   pick: { backgroundColor: colors.brandTint, borderRadius: radius.large, padding: 18 },
@@ -126,6 +204,16 @@ const styles = StyleSheet.create({
   pickActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   copy: { flex: 1, paddingHorizontal: 12 },
   edit: { paddingHorizontal: 16 },
+  // The reply while it is being edited: a white field with a cobalt edge.
+  editField: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.brand,
+    borderRadius: radius.small,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    textAlignVertical: "top",
+  },
 
   altRow: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   altTexts: { flex: 1, minWidth: 0 },
