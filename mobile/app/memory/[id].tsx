@@ -45,12 +45,13 @@ import {
   aboutHeading,
   aboutRows,
   deletePersonBody,
+  momentTitle,
   factRowText,
   orderedTimeline,
   sameFact,
   timelineLine,
 } from "@/src/utils/people-logic";
-import { PendingGuess, pronounFor, stageLine } from "@/src/utils/reply-logic";
+import { PendingGuess, stageLine } from "@/src/utils/reply-logic";
 import { colors, fontFor, fonts, textStyles } from "@/src/theme";
 
 const GUESS_NOTE = "A guess from your chats, not a fact. It's only saved if you keep it.";
@@ -113,7 +114,6 @@ export default function PersonProfile() {
   }
 
   const name = card.nickname;
-  const pronoun = pronounFor(draft.dating);
   const stage = stageLine(card);
   const about = aboutRows(card);
   const facts = card.facts || [];
@@ -260,7 +260,7 @@ export default function PersonProfile() {
 
         {about.length > 0 ? (
           <View style={styles.firstSection} testID="person-about">
-            <SectionLabel>{aboutHeading(pronoun)}</SectionLabel>
+            <SectionLabel>{aboutHeading(name)}</SectionLabel>
             <GroupedList>
               {about.map((row) => (
                 <ListRow key={row.title} title={row.title} value={row.value} />
@@ -334,12 +334,13 @@ export default function PersonProfile() {
             <Card>
               {timeline.map((entry, i) => {
                 const line = timelineLine(entry);
+                const title = momentTitle(entry, name);
                 return (
                   <View key={`${entry.title}-${i}`} style={styles.moment}>
                     <View style={[styles.dot, entry.upcoming ? styles.dotUpcoming : styles.dotPast]} />
                     <View style={[styles.momentTexts, i < timeline.length - 1 && styles.momentGap]}>
-                      <Text style={[styles.momentTitle, { fontFamily: fontFor(entry.title, "semibold") }]}>
-                        {entry.title}
+                      <Text style={[styles.momentTitle, { fontFamily: fontFor(title, "semibold") }]}>
+                        {title}
                       </Text>
                       {line ? <Text style={[styles.momentLine, { fontFamily: fontFor(line) }]}>{line}</Text> : null}
                     </View>
@@ -400,7 +401,7 @@ export default function PersonProfile() {
       <Dialog
         visible={deleteOpen}
         title={`Delete ${name}?`}
-        body={deletePersonBody(pronoun)}
+        body={deletePersonBody(name)}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         destructive

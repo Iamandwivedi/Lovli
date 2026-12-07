@@ -43,7 +43,6 @@ import {
   isReplyInputEmpty,
   isReplyInputValid,
   lastConversationLine,
-  pronounFor,
   recentPerson,
   remainingReplies,
 } from "@/src/utils/reply-logic";
@@ -138,10 +137,9 @@ export default function ReplyScreen() {
   }
 
   const failure = draft.banner ? GENERATION_BANNERS[draft.banner.kind] : null;
-  const pronoun = pronounFor(draft.dating);
   const personCaption = draft.person
     ? draft.notesPrefs.use_notes
-      ? `Using what you saved about ${pronoun}`
+      ? `Using what you saved about ${draft.person.nickname}`
       : "Not using anyone's notes"
     : "Not using anyone's notes";
   const showPersonChip = draft.person

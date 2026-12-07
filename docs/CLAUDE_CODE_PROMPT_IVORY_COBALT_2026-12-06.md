@@ -736,6 +736,26 @@ Decided after Phase 4 (2026-12-07):
    - The check also runs again by itself when the connection returns.
    - The rule is `sessionCheckFailure` in `src/utils/session-logic.ts`, with a test in `scripts/test-pure-logic.js`.
 
+Decided after Phase 5 (2026-12-07):
+
+1. About list on the person profile (5.8, decision 21). The row title is "How you met" and the value is the typed text. "Met on" is dropped.
+2. Older hidden fields. This replaces the rule in 5.8 that those fields are never cleared.
+   - When an older card is opened in the edit form, Notes is prefilled with the existing notes plus each older field that has something in it, each on its own line with a plain label: "Likes: ...", "Dislikes: ...", "How they talk: ..." (communication style), "Inside jokes: ...", "Important dates: ...", "What works: ..." (best approach), "Boundaries: ...", "Goal: ...".
+   - On save, the result is written to notes and those older fields are cleared.
+   - If the user leaves without saving, nothing changes.
+3. Launch holding state. This changes item 3 of the list above.
+   - "You're offline" / "I'll be ready when you're back." shows only when the phone has no connection.
+   - When the phone is online and the check fails, the splash shows the error banner "Something went wrong" / "It's on our side, not yours." (body proposed) with "Try again".
+   - The launch session check has its own 10 second timeout.
+4. Pronouns. Decision 16 changes: Lovli's own strings use the person's name, never a pronoun.
+   - Profile section: "About Aanya".
+   - Reply home: "Using what you saved about Aanya".
+   - Delete a person, dialog body: "This removes Aanya's notes and timeline. Your past replies stay in history. This can't be undone."
+   - Birthday row and moment: "Aanya's birthday".
+   - Tool result caption: "Based on this chat only. I can't know what Aanya is thinking.", or "what they're thinking" with nobody selected.
+   - `pronounFor` and its uses are removed. Text that comes from the model is still left as written.
+   - The "I'm dating" preference no longer drives any copy. Its Settings row is dropped in Phase 7 (decision 17). The stored value is still sent.
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.

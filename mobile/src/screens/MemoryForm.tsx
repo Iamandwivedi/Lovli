@@ -4,10 +4,12 @@
 // Five fields: the name, where things are (four chips, tap again to clear),
 // how they met, the birthday as a day and a month, and notes.
 //
-// Editing sends only what this form owns, and only what changed (the rule is
-// `personPatch`). Older cards carry fields this form does not show: likes,
+// Editing sends only what changed (the rule is `personPatch`). A card from
+// an older build carries eight fields this form has no place for: likes,
 // dislikes, communication style, inside jokes, important dates, best
-// approach, boundaries and goal. They are never sent, so never cleared.
+// approach, boundaries and goal. They open gathered into Notes, one labelled
+// line each, so they can be read and changed. Saving writes Notes and empties
+// those fields. Leaving without saving changes nothing.
 // Saved facts and deleting the person live on the profile now.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -40,6 +42,7 @@ import {
 import { colors, fonts, textStyles } from "@/src/theme";
 
 const BIRTHDAY_UNCLEAR = "Use a day and a month, like 9 August.";
+const NOTES_MAX = 2000;
 
 type Props = {
   mode: "create" | "edit";
@@ -100,6 +103,9 @@ export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
     setValues((current) => ({ ...current, [key]: value }));
 
   const problem = personFormProblem(values);
+  // Notes gathered from an older card may already be longer than the usual
+  // limit. Nothing of them is ever cut.
+  const notesMax = Math.max(NOTES_MAX, original ? formFromCard(original).notes.length : 0);
   const stages = useMemo(() => stageChoices(original ? formFromCard(original).stage : ""), [original]);
 
   const save = async () => {
@@ -229,7 +235,7 @@ export const MemoryForm: React.FC<Props> = ({ mode, id }) => {
           value={values.notes}
           onChangeText={(v) => set("notes", v)}
           placeholder="Anything worth remembering"
-          maxLength={2000}
+          maxLength={notesMax}
           containerStyle={styles.field}
           inputTestID="person-notes-input"
         />

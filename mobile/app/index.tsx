@@ -1,10 +1,12 @@
 // Splash: decides where to send the user. Solid ivory, the wordmark at 38
 // centred, and the loading dots 24 below it. No tagline, no icon image.
 //
-// Holding state (9.1, decided after Phase 4). When a session is stored but
-// the launch check cannot reach the server, nobody is signed out. The splash
-// stays up with the wordmark, the offline banner and "Try again", and runs
-// the check again by itself when the connection returns.
+// Holding state (9.1, decided after Phase 4 and Phase 5). When a session is
+// stored but the launch check fails for any reason other than a 401, nobody
+// is signed out. The splash stays up with the wordmark, a banner and "Try
+// again". With no connection the banner says so, and the check runs again by
+// itself when the connection returns. With a connection, the fault is ours
+// and the banner says that instead.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -14,6 +16,7 @@ import { LoadingDots } from "@/src/components/LoadingDots";
 import { Wordmark } from "@/src/components/Wordmark";
 import { useAuth } from "@/src/context/AuthContext";
 import { useOnline } from "@/src/hooks/useOnline";
+import { holdingBanner } from "@/src/utils/session-logic";
 import { colors, layout } from "@/src/theme";
 
 // A retry with no connection fails at once. The dots stay this long anyway,
@@ -67,6 +70,7 @@ export default function Splash() {
   }, [online, isOnHold, tryAgain]);
 
   const holding = isOnHold && !retrying;
+  const banner = holdingBanner(online);
 
   return (
     <View
@@ -79,12 +83,12 @@ export default function Splash() {
       <View style={styles.space}>
         {holding ? (
           <Banner
-            variant="caution"
-            title="You're offline"
-            body="I'll be ready when you're back."
+            variant={banner.variant}
+            title={banner.title}
+            body={banner.body}
             actions={[{ label: "Try again", onPress: tryAgain, testID: "splash-try-again" }]}
             style={styles.banner}
-            testID="splash-offline-banner"
+            testID={online ? "splash-error-banner" : "splash-offline-banner"}
           />
         ) : (
           <LoadingDots style={styles.dots} />

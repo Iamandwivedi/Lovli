@@ -169,8 +169,10 @@ export const authTestLogin = async () => {
   return data;
 };
 
-export const authMe = async () => {
-  const { data } = await api.get<User>("/auth/me");
+// `timeoutMs` is for the check at launch, which must not wait as long as a
+// generation may.
+export const authMe = async (timeoutMs?: number) => {
+  const { data } = await api.get<User>("/auth/me", timeoutMs ? { timeout: timeoutMs } : undefined);
   return data;
 };
 

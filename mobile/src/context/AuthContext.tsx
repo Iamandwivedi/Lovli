@@ -32,7 +32,7 @@ import { askStore } from "@/src/lib/ask-conversations";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
 import { identify, resetAnalytics, track } from "@/src/lib/analytics";
-import { sessionCheckFailure } from "@/src/utils/session-logic";
+import { LAUNCH_CHECK_TIMEOUT_MS, sessionCheckFailure } from "@/src/utils/session-logic";
 
 // "onHold": a token is stored, but the launch check could not reach the
 // server. Nobody is signed out for that: the splash screen waits and retries.
@@ -166,7 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return null;
     }
     try {
-      const me = await authMe();
+      const me = await authMe(LAUNCH_CHECK_TIMEOUT_MS);
       setUser(me);
       setStatus("authed");
       // A restored session: identify again, but it is not a login. The plan is
@@ -184,8 +184,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setStatus("unauthed");
         return null;
       }
-      // No connection, a timeout or a server error. The session may be fine,
-      // so the token stays where it is and the splash screen holds.
+      // No connection, a timeout (10 seconds here) or a server error. The
+      // session may be fine, so the token stays and the splash screen holds.
       setStatus("onHold");
       return null;
     }

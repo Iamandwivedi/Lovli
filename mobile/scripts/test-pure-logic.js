@@ -277,10 +277,7 @@ assert.strictEqual(R.buildGenerationStages(null)[0], "Reading the conversation")
 console.log("safeInsight, joinSentences, stages: 9/9 pass");
 
 // People on Reply home.
-assert.strictEqual(R.pronounFor("Women"), "her");
-assert.strictEqual(R.pronounFor("Men"), "him");
-assert.strictEqual(R.pronounFor("Everyone"), "them");
-assert.strictEqual(R.pronounFor(undefined), "them");
+assert.strictEqual(R.pronounFor, undefined, "no pronouns: Lovli's own strings use the name");
 assert.strictEqual(R.stageLine({ relationship_stage: "Talking stage", stage: "Old", stage_duration: "3 weeks" }), "Talking stage · 3 weeks");
 assert.strictEqual(R.stageLine({ stage: "College friend" }), "College friend", "falls back to stage");
 assert.strictEqual(R.stageLine({}), "");
@@ -313,7 +310,7 @@ assert.strictEqual(top({ hasRecentPerson: false }), "chips");
 assert.strictEqual(top({ personDismissed: true }), "chips");
 assert.strictEqual(top({ hasInput: true, situationSelected: true }), "chips", "a selected chip stays visible");
 assert.strictEqual(top({ hasRealReply: false, situationSelected: true }), "chips");
-console.log("pronoun, stage line, pick up line, recent person, top block: 22/22 pass");
+console.log("no pronoun, stage line, pick up line, recent person, top block: 19/19 pass");
 
 // Pending guesses: on the phone only, at most 3 per person, dropped after 14 days.
 const nowG = new Date("2026-12-07T10:00:00Z");
@@ -423,7 +420,7 @@ assert.strictEqual(A.conversationFromLegacy("nope", "l3"), null);
 console.log("ask: sort, server thread matching, restore, legacy thread: 13/13 pass");
 
 // ---- The session check at launch: only a 401 signs anyone out -------------------
-const { sessionCheckFailure } = loadTs("src/utils/session-logic.ts");
+const { sessionCheckFailure, holdingBanner, LAUNCH_CHECK_TIMEOUT_MS } = loadTs("src/utils/session-logic.ts");
 const sessionCases = [
   // [what failed, the error as axios shapes it, expected]
   ["the server answers 401", { response: { status: 401 } }, "refused"],
@@ -445,6 +442,11 @@ for (const [what, err, expected] of sessionCases) {
   assert.strictEqual(sessionCheckFailure(err), expected, `session check: ${what}`);
 }
 console.log(`session check at launch: ${sessionCases.length}/${sessionCases.length} pass`);
+// While it holds: "You're offline" only with no connection.
+assert.deepStrictEqual(holdingBanner(false), { variant: "caution", title: "You're offline", body: "I'll be ready when you're back." });
+assert.deepStrictEqual(holdingBanner(true), { variant: "error", title: "Something went wrong", body: "It's on our side, not yours." });
+assert.strictEqual(LAUNCH_CHECK_TIMEOUT_MS, 10000, "the launch check waits 10 seconds, not 60");
+console.log("holding banner and launch timeout: 3/3 pass");
 
 // ---- People (5.8, decision 21) ----------------------------------------------------
 {
@@ -531,20 +533,32 @@ assert.deepStrictEqual(P.personPills({ id: "k", nickname: "Kabir" }), []);
 assert.strictEqual(P.lastChatLine(new Date(2026, 5, 8, 9).toISOString(), june10), "Last chat with Lovli: 2 days ago");
 assert.strictEqual(P.lastChatLine(june10.toISOString(), june10), "Last chat with Lovli: today");
 assert.strictEqual(P.lastChatLine(undefined, june10), "", "hidden when the phone has no time for it");
-assert.deepStrictEqual(P.aboutRows(aanya), [{ title: "Met on", value: "Hinge · Mumbai" }, { title: "Birthday", value: "9 August" }]);
-assert.deepStrictEqual(P.aboutRows({ id: "k", nickname: "Kabir", platform: "Bumble" }), [{ title: "Met on", value: "Bumble" }]);
+assert.deepStrictEqual(
+  P.aboutRows(aanya),
+  [{ title: "How you met", value: "Hinge" }, { title: "Aanya's birthday", value: "9 August" }],
+  "the value is the typed text",
+);
+assert.deepStrictEqual(P.aboutRows({ ...aanya, where_met: "At Riya's wedding in Pune", timeline: [] }), [{ title: "How you met", value: "At Riya's wedding in Pune" }]);
+assert.deepStrictEqual(
+  P.aboutRows({ id: "k", nickname: "Kabir", platform: "Bumble", city: "Pune" }),
+  [{ title: "How you met", value: "Bumble · Pune" }],
+  "an older card with nothing typed shows what it was saved with",
+);
 assert.deepStrictEqual(P.aboutRows({ id: "k", nickname: "Kabir" }), [], "no rows without data");
-assert.strictEqual(P.aboutHeading("her"), "About her");
-assert.strictEqual(P.aboutHeading("them"), "About them");
-assert.strictEqual(P.deletePersonBody("her"), "This removes her notes and timeline. Your past replies stay in history. This can't be undone.");
-assert.strictEqual(P.deletePersonBody("him"), "This removes his notes and timeline. Your past replies stay in history. This can't be undone.");
-assert.strictEqual(P.deletePersonBody("them"), "This removes their notes and timeline. Your past replies stay in history. This can't be undone.");
+assert.strictEqual(P.aboutHeading("Aanya"), "About Aanya");
+assert.strictEqual(P.deletePersonBody("Aanya"), "This removes Aanya's notes and timeline. Your past replies stay in history. This can't be undone.");
+assert.strictEqual(P.birthdayTitle("Aanya"), "Aanya's birthday");
+assert.strictEqual(P.momentTitle(entry, "Aanya"), "Aanya's birthday", "the birthday moment carries the name");
+assert.strictEqual(P.momentTitle(moment, "Aanya"), "First coffee date", "other moments read as saved");
+for (const said of [P.aboutHeading("Aanya"), P.deletePersonBody("Aanya"), P.birthdayTitle("Aanya")]) {
+  assert.ok(!/\b(her|him|his|them|their|she|he|they)\b/i.test(said), `no pronoun in "${said}"`);
+}
 assert.strictEqual(P.factRowText({ text: "Talking about her ex", kind: "avoid" }), "Avoid: Talking about her ex");
 assert.strictEqual(P.timelineLine({ title: "Matched", date_label: "12 June" }), "12 June");
 assert.strictEqual(P.timelineLine(moment), "21 June · Blue Tokai");
 assert.strictEqual(P.timelineLine(entry), "Coming up · 9 August");
 assert.deepStrictEqual(P.orderedTimeline([entry, moment]), [moment, entry], "what is coming up goes last");
-console.log("people: pills, last chat, about rows, delete body, timeline: 18/18 pass");
+console.log("people: pills, last chat, about rows, names not pronouns, timeline: 22/22 pass");
 
 // The form
 assert.deepStrictEqual(P.stageChoices(""), ["Just matched", "Talking stage", "Dating", "It's complicated"]);
@@ -564,12 +578,39 @@ const older = {
   important_dates: "Exam in May", best_approach: "Be direct", boundaries: "No late calls", goal: "A second date",
   notes: "Works late", timeline: [moment],
 };
-const same = P.formFromCard(older);
-assert.deepStrictEqual(same, { name: "Meera", stage: "Talking", whereMet: "Bumble", birthday: "", notes: "Works late" });
-assert.deepStrictEqual(P.personPatch(older, same, june10), {}, "nothing changed: nothing is sent");
+// An older card: its eight older fields open gathered into Notes.
 const hidden = ["likes", "dislikes", "communication_style", "inside_jokes", "important_dates", "best_approach", "boundaries", "goal"];
+const gathered = [
+  "Works late",
+  "Likes: Filter coffee",
+  "Dislikes: Small talk",
+  "How they talk: Dry humour",
+  "Inside jokes: The auto ride",
+  "Important dates: Exam in May",
+  "What works: Be direct",
+  "Boundaries: No late calls",
+  "Goal: A second date",
+].join("\n");
+const cleared = Object.fromEntries(hidden.map((field) => [field, ""]));
+const same = P.formFromCard(older);
+assert.deepStrictEqual(same, { name: "Meera", stage: "Talking", whereMet: "Bumble", birthday: "", notes: gathered });
+assert.deepStrictEqual(P.olderFieldsOf(older), hidden);
+assert.deepStrictEqual(
+  P.personPatch(older, same, june10),
+  { notes: gathered, ...cleared },
+  "saving an older card as it opened writes Notes and empties the older fields",
+);
+assert.deepStrictEqual(
+  P.personPatch(older, { ...same, notes: "Works late\nLikes: Filter coffee, and long walks" }, june10),
+  { notes: "Works late\nLikes: Filter coffee, and long walks", ...cleared },
+  "what is saved is what Notes said, and a deleted line is gone",
+);
+assert.deepStrictEqual(
+  P.personPatch(older, { ...same, notes: "Works late" }, june10),
+  cleared,
+  "every older line removed: the fields are still emptied",
+);
 const bigEdit = P.personPatch(older, { name: "Meera K", stage: "Dating", whereMet: "", birthday: "1 jan", notes: "" }, june10);
-for (const field of hidden) assert.ok(!(field in bigEdit), `the form never sends ${field}`);
 assert.deepStrictEqual(bigEdit, {
   nickname: "Meera K",
   relationship_stage: "Dating",
@@ -577,11 +618,23 @@ assert.deepStrictEqual(bigEdit, {
   stage_duration: "",
   where_met: "",
   notes: "",
+  ...cleared,
   timeline: [moment, P.birthdayEntry({ day: 1, month: 1 }, june10)],
 });
-assert.deepStrictEqual(P.personPatch(older, { ...same, stage: "" }, june10), { relationship_stage: "", stage: "", stage_duration: "" }, "clearing the stage clears the older fields with it");
+assert.deepStrictEqual(
+  P.personPatch(older, { ...same, stage: "" }, june10),
+  { relationship_stage: "", stage: "", stage_duration: "", notes: gathered, ...cleared },
+  "clearing the stage clears the older stage fields with it",
+);
+// Only some older fields, and no notes yet.
+const partial = { id: "p", nickname: "Ira", likes: " Chai ", boundaries: "", goal: "Take it slow" };
+assert.strictEqual(P.formFromCard(partial).notes, "Likes: Chai\nGoal: Take it slow", "only the fields that have something");
+assert.deepStrictEqual(P.personPatch(partial, P.formFromCard(partial), june10), { notes: "Likes: Chai\nGoal: Take it slow", likes: "", goal: "" });
+// A card made in this version has none: nothing is gathered and nothing extra is sent.
+assert.strictEqual(P.formFromCard(aanya).notes, "");
+assert.deepStrictEqual(P.personPatch(aanya, P.formFromCard(aanya), june10), {}, "nothing changed: nothing is sent");
 assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "" }, june10), { timeline: [moment] }, "an emptied birthday is removed");
 assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), birthday: "09/08" }, june10), {}, "the same birthday typed another way changes nothing");
 assert.deepStrictEqual(P.personPatch(aanya, { ...P.formFromCard(aanya), name: "  " }, june10), {}, "an empty name is never sent");
-console.log("people: stage chips, form checks, new person body, edit patch: 23/23 pass");
+console.log("people: stage chips, form checks, new person body, older fields into Notes, edit patch: 22/22 pass");
 }

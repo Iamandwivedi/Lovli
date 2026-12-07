@@ -2,7 +2,6 @@
 // storage here, so every rule can be tested in scripts/test-pure-logic.js.
 import type { MemoryCard, MemoryCardInput, MemoryFact, TimelineEntry } from "@/src/api/endpoints";
 import { relativeDayLabel } from "@/src/utils/ask-logic";
-import { Pronoun } from "@/src/utils/reply-logic";
 
 // ---- Stage --------------------------------------------------------------------
 
@@ -26,9 +25,14 @@ export function stageChoices(current: string): string[] {
 // ---- Birthday (decision 21) -----------------------------------------------------
 // A birthday is a timeline entry titled "Birthday": its label is the day and
 // month as shown ("9 August"), its date is the next real date, and it is
-// marked upcoming, so the existing reminders pick it up.
+// marked upcoming, so the existing reminders pick it up. That title is how
+// the entry is found again, so it is what gets saved. On screen the row and
+// the moment read "Aanya's birthday" (9.1, decided after Phase 5).
 
 export const BIRTHDAY_TITLE = "Birthday";
+
+/** "Aanya's birthday". Lovli's own strings use the name, never a pronoun. */
+export const birthdayTitle = (name: string): string => `${name.trim()}'s birthday`;
 
 export type DayMonth = { day: number; month: number }; // month is 1 to 12
 
@@ -169,24 +173,29 @@ export function lastChatLine(iso: string | null | undefined, now = new Date()): 
 
 // ---- The profile ----------------------------------------------------------------
 
-/** "About her", "About him" or "About them" (decision 16). */
-export const aboutHeading = (pronoun: Pronoun): string => `About ${pronoun}`;
+// Decision 16 as changed after Phase 5: Lovli's own strings use the person's
+// name, never a pronoun.
 
-const POSSESSIVE: Record<Pronoun, string> = { her: "her", him: "his", them: "their" };
+/** "About Aanya" */
+export const aboutHeading = (name: string): string => `About ${name.trim()}`;
 
-/** The delete dialog's body (6.4), with the pronoun from "I'm dating". */
-export const deletePersonBody = (pronoun: Pronoun): string =>
-  `This removes ${POSSESSIVE[pronoun]} notes and timeline. Your past replies stay in history. This can't be undone.`;
+/** The delete dialog's body (6.4). */
+export const deletePersonBody = (name: string): string =>
+  `This removes ${name.trim()}'s notes and timeline. Your past replies stay in history. This can't be undone.`;
 
 export type AboutRow = { title: string; value: string };
 
-/** Only "Met on" and "Birthday", and only the ones that have something saved. */
+/**
+ * "How you met" with what was typed, and "Aanya's birthday". Only the rows
+ * that have something saved. A card from an older build has no typed text:
+ * it shows the platform and the city it was saved with.
+ */
 export function aboutRows(card: MemoryCard): AboutRow[] {
   const rows: AboutRow[] = [];
-  const met = [(card.where_met || card.platform || "").trim(), (card.city || "").trim()].filter(Boolean).join(" · ");
-  if (met) rows.push({ title: "Met on", value: met });
+  const met = (card.where_met || "").trim() || [(card.platform || "").trim(), (card.city || "").trim()].filter(Boolean).join(" · ");
+  if (met) rows.push({ title: "How you met", value: met });
   const birthday = birthdayText(card);
-  if (birthday) rows.push({ title: "Birthday", value: birthday });
+  if (birthday) rows.push({ title: birthdayTitle(card.nickname || ""), value: birthday });
   return rows;
 }
 
@@ -198,6 +207,10 @@ export function orderedTimeline(timeline: TimelineEntry[] | null | undefined): T
   const list = timeline || [];
   return [...list.filter((e) => !e.upcoming), ...list.filter((e) => e.upcoming)];
 }
+
+/** A moment's title as the story shows it: the birthday carries the name. */
+export const momentTitle = (entry: TimelineEntry, name: string): string =>
+  isBirthday(entry) ? birthdayTitle(name) : entry.title;
 
 /** "12 June", "21 June · Blue Tokai" or "Coming up · 9 August". */
 export const timelineLine = (entry: TimelineEntry): string =>
@@ -219,12 +232,42 @@ export type PersonFormValues = {
 
 export type PersonFormProblem = "name" | "birthday";
 
+// Older builds saved eight more things about a person, each in its own field.
+// The form has no place for them, so the edit form gathers them into Notes,
+// where they can be read, changed or removed (9.1, decided after Phase 5).
+// Each one gets its own line with a plain label. Saving writes Notes and
+// empties the older fields. Leaving without saving changes nothing.
+export const OLDER_FIELDS = [
+  ["likes", "Likes"],
+  ["dislikes", "Dislikes"],
+  ["communication_style", "How they talk"],
+  ["inside_jokes", "Inside jokes"],
+  ["important_dates", "Important dates"],
+  ["best_approach", "What works"],
+  ["boundaries", "Boundaries"],
+  ["goal", "Goal"],
+] as const;
+
+export type OlderField = (typeof OLDER_FIELDS)[number][0];
+
+/** The older fields that have something in them. */
+export const olderFieldsOf = (card: MemoryCard): OlderField[] =>
+  OLDER_FIELDS.filter(([key]) => (card[key] || "").trim()).map(([key]) => key);
+
+/** The notes, then one line for each older field that has something in it. */
+export function notesWithOlderFields(card: MemoryCard): string {
+  const lines = OLDER_FIELDS.filter(([key]) => (card[key] || "").trim()).map(
+    ([key, label]) => `${label}: ${(card[key] || "").trim()}`,
+  );
+  return [(card.notes || "").trim(), ...lines].filter(Boolean).join("\n");
+}
+
 export const formFromCard = (card: MemoryCard): PersonFormValues => ({
   name: card.nickname || "",
   stage: shownStage(card),
   whereMet: card.where_met || "",
   birthday: birthdayText(card),
-  notes: card.notes || "",
+  notes: notesWithOlderFields(card),
 });
 
 export const EMPTY_PERSON_FORM: PersonFormValues = { name: "", stage: "", whereMet: "", birthday: "", notes: "" };
@@ -248,11 +291,12 @@ export function newPersonBody(values: PersonFormValues, now = new Date()): Memor
 }
 
 /**
- * The patch for an edit: only the fields this form owns, and only the ones
- * that changed. Older cards carry fields the form does not show (likes,
- * dislikes, communication style, inside jokes, important dates, best
- * approach, boundaries, goal) and those are never sent, so never cleared.
- * An empty patch means there is nothing to save.
+ * The patch for an edit: only what changed. An empty patch means there is
+ * nothing to save.
+ *
+ * A card from an older build opens with its older fields gathered into Notes
+ * (see OLDER_FIELDS). Saving it always writes Notes as they now read and
+ * empties those fields, so what is saved is exactly what the form showed.
  */
 export function personPatch(card: MemoryCard, values: PersonFormValues, now = new Date()): Partial<MemoryCardInput> {
   const patch: Partial<MemoryCardInput> = {};
@@ -273,6 +317,8 @@ export function personPatch(card: MemoryCard, values: PersonFormValues, now = ne
 
   const notes = values.notes.trim();
   if (notes !== (card.notes || "").trim()) patch.notes = notes;
+  // The server drops a null, so "" is what empties a field.
+  for (const key of olderFieldsOf(card)) patch[key] = "";
 
   const before = birthdayOf(card);
   const after = values.birthday.trim() ? parseBirthday(values.birthday) : null;

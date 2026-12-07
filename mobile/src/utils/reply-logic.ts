@@ -291,12 +291,6 @@ export const joinSentences = (items: string[]): string =>
 
 // ---- People on Reply home ---------------------------------------------------------
 
-export type Pronoun = "her" | "him" | "them";
-
-/** Decision 16: the pronoun in Lovli's own strings follows "I'm dating". */
-export const pronounFor = (dating?: string | null): Pronoun =>
-  dating === "Men" ? "him" : dating === "Women" ? "her" : "them";
-
 /** "Talking stage · 3 weeks" or "College friend". Empty when nothing is saved. */
 export function stageLine(card: Pick<MemoryCard, "relationship_stage" | "stage" | "stage_duration">): string {
   const stage = (card.relationship_stage || card.stage || "").trim();

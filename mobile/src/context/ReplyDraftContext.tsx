@@ -153,8 +153,6 @@ type ReplyDraftValue = {
   usageReady: boolean;
   notesPrefs: NotesPrefs;
   updateNotesPrefs: (patch: Partial<NotesPrefs>) => void;
-  /** "I'm dating", for the pronoun in Lovli's own strings. */
-  dating: string;
   hasRealReply: boolean;
   lastPersonId: string | null;
   /** When each person was last used in a reply, by id, for "Last chat with Lovli". */
@@ -223,7 +221,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [notesPrefs, setNotesPrefs] = useState<NotesPrefs>(DEFAULT_NOTES_PREFS);
   const [local, setLocal] = useState<ReplyLocal>(DEFAULT_REPLY_LOCAL);
   const [vibe, setVibe] = useState<Vibe>(DEFAULT_PREFS.default_vibe);
-  const [dating, setDating] = useState<string>(DEFAULT_PREFS.dating);
   const [goal, setGoal] = useState("");
 
   // ---- Request ----
@@ -285,7 +282,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       storage.getItem<string>(GOAL_KEY, "").catch(() => ""),
     ]);
     setVibe(prefs.default_vibe);
-    setDating(prefs.dating);
     setNotesPrefs(notes);
     setLocal(replyLocal);
     setGoal(typeof storedGoal === "string" ? storedGoal : "");
@@ -713,7 +709,6 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       usageReady,
       notesPrefs,
       updateNotesPrefs,
-      dating,
       hasRealReply,
       lastPersonId: local.last_person_id,
       lastUsed: local.last_used,
@@ -742,7 +737,7 @@ export const ReplyDraftProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       text, quotes, addQuote, toggleQuote, removeQuote, shots, shotProblem, clearShotProblem,
       attachImage, retryShot, removeShot, personId, person, personDismissed, selectPerson,
       selectNoOne, chatNotes, language, setLanguage, situation, seedDraft, people, usage, usageReady,
-      notesPrefs, updateNotesPrefs, dating, hasRealReply, local.last_person_id, local.last_used,
+      notesPrefs, updateNotesPrefs, hasRealReply, local.last_person_id, local.last_used,
       peopleReady, refresh,
       refreshUsage, forgetPeople, status, slow, keepWaiting, result, meta, writingFor, banner,
       clearBanner, lastCopied, generate, cancel, dismissResult, limitOpen, openLimit, closeLimit,
