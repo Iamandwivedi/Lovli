@@ -1,13 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import LovliMark from '@/components/LovliMark';
 
 export default function Terms() {
   return (
     <div className="min-h-screen lovli-noise bg-lovli-bg px-4 py-10">
       <div className="mx-auto w-full max-w-2xl" data-testid="terms-page">
         <Link to="/" className="mb-6 inline-flex items-center gap-2">
-          <LovliMark size={32} />
           <span className="font-display text-lg font-semibold tracking-tight text-lovli-text">
             Lovli
           </span>
@@ -31,13 +29,14 @@ export default function Terms() {
               AI suggestions
             </h2>
             <p>
-              Lovli’s replies are AI-generated suggestions — always your call to send. Edit
-              anything that doesn’t feel right.
+              Lovli’s replies are AI-generated suggestions. Sending one is always your call.
+              Edit anything that doesn’t feel right.
             </p>
             <h2 className="font-display text-base font-semibold text-lovli-text pt-2">Limits</h2>
             <p>
-              The free plan includes 8 generations per day. Pro plans (early access) unlock
-              unlimited generations and additional features.
+              The free plan includes 10 replies a day. Each set of replies, each Ask Lovli
+              answer and each tool result uses one. Premium gives you unlimited replies. It
+              isn’t open yet.
             </p>
             <h2 className="font-display text-base font-semibold text-lovli-text pt-2">Changes</h2>
             <p>
