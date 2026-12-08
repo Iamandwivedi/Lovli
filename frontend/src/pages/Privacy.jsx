@@ -2,8 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 // What is kept, and for how long, follows the mobile app's own lines in
-// mobile/src/constants/retention.ts. Change the two together, and check
-// backend/server.py before changing either.
+// mobile/src/constants/retention.ts. The paragraph about Anthropic is the
+// consent screen's text in mobile/src/constants/ai-consent.ts. Change them
+// together, and check backend/server.py before changing any of them.
 export default function Privacy() {
   return (
     <div className="min-h-screen lovli-noise bg-lovli-bg px-4 py-10">
@@ -15,6 +16,9 @@ export default function Privacy() {
         </Link>
         <div className="lovli-glass rounded-2xl p-6">
           <h1 className="font-display text-[22px] font-semibold text-lovli-text">Privacy</h1>
+          <p className="mt-1 text-[12px] text-lovli-text-muted" data-testid="privacy-last-updated">
+            Last updated 8 December 2026
+          </p>
           <div className="mt-3 space-y-3 text-[14px] leading-relaxed text-lovli-text-soft">
             <p>Lovli is built and run by Aman Dwivedi.</p>
             <p>
@@ -22,9 +26,11 @@ export default function Privacy() {
               take privacy seriously and design with your comfort in mind.
             </p>
             <p>
-              Here is each kind of thing you share, and what happens to it. To write your
-              replies, what you share is sent to our AI provider, Anthropic.
+              Lovli uses AI from Anthropic. When you ask for help, the chat you share, any
+              screenshots, and your notes about that person are sent to Anthropic to write your
+              reply. Nothing is sent until you ask.
             </p>
+            <p>Here is each kind of thing you share, and what happens to it.</p>
             <h2 className="font-display text-base font-semibold text-lovli-text pt-2">
               Screenshots you upload
             </h2>
@@ -73,8 +79,9 @@ export default function Privacy() {
             <p>
               We also store your plan, how many replies you have used today, when you joined and
               when you last signed in, and your settings: platform, reply style, language, time
-              zone, goal, dating preference, notification choices and app lock. If you join the
-              Premium waitlist, your email address is kept on that list.
+              zone, goal, dating preference, notification choices and app lock. We store whether
+              you agreed to send your content to Anthropic, and when. If you join the Premium
+              waitlist, your email address is kept on that list.
             </p>
             <p>
               The app sends basic usage events (which screens and features are used) to our

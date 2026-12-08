@@ -12,12 +12,19 @@ export default function Terms() {
         </Link>
         <div className="lovli-glass rounded-2xl p-6">
           <h1 className="font-display text-[22px] font-semibold text-lovli-text">Terms</h1>
+          <p className="mt-1 text-[12px] text-lovli-text-muted" data-testid="terms-last-updated">
+            Last updated 8 December 2026
+          </p>
           <div className="mt-3 space-y-3 text-[14px] leading-relaxed text-lovli-text-soft">
             <p>
               By using Lovli you agree to use the product respectfully. Lovli is a writing
               assistant designed to help you communicate better. It is not designed for
               manipulation, harassment, or impersonation.
             </p>
+            <h2 className="font-display text-base font-semibold text-lovli-text pt-2">
+              Who can use Lovli
+            </h2>
+            <p>You must be 18 or older to use Lovli.</p>
             <h2 className="font-display text-base font-semibold text-lovli-text pt-2">
               Acceptable use
             </h2>
