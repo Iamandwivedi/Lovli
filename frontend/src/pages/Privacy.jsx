@@ -94,7 +94,7 @@ export default function Privacy() {
             <h2 className="font-display text-base font-semibold text-lovli-text pt-2">
               Contact
             </h2>
-            <p>Questions or requests? Reach out at [PLACEHOLDER: contact email address].</p>
+            <p>Questions or requests? Reach out at hello@lovli.in.</p>
           </div>
           <div className="mt-5 text-sm">
             <Link to="/" className="text-lovli-text-muted hover:text-lovli-text underline">
