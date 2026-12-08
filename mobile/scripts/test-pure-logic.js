@@ -974,3 +974,57 @@ assert.strictEqual(L.pickupButtonsStacked(430, "Meenakshi Subramanian-Iyer"), tr
 assert.strictEqual(L.pickupButtonsStacked(430, "Aanya", 1.5), true, "larger text stacks them");
 console.log("narrow phones and large text: composer buttons, pick buttons, pick up card: 23/23 pass");
 }
+
+// ---- Consent to send data to Anthropic (App Store 5.1.2(i)) ----
+{
+const C = loadTs("src/utils/consent-logic.ts");
+// Nothing goes to the model without an explicit yes.
+assert.strictEqual(C.canSendToModel(true), true);
+assert.strictEqual(C.canSendToModel(false), false, "Not now sends nothing");
+assert.strictEqual(C.canSendToModel(null), false, "no answer sends nothing");
+// The screen shows on the way in only when the question was never answered.
+assert.strictEqual(C.asksOnEntry(null), true);
+assert.strictEqual(C.asksOnEntry(false), false, "Not now is an answer: no screen at every launch");
+assert.strictEqual(C.asksOnEntry(true), false);
+// Where a signed in user goes: consent first, then Quick setup or the app.
+assert.strictEqual(C.routeAfterSignIn(null, true), "/consent", "a new account sees it before Quick setup");
+assert.strictEqual(C.routeAfterSignIn(null, false), "/consent", "an existing account with no answer sees it");
+assert.strictEqual(C.routeAfterSignIn(true, true), "/onboarding");
+assert.strictEqual(C.routeAfterSignIn(false, true), "/onboarding");
+assert.strictEqual(C.routeAfterSignIn(true, false), "/(tabs)/reply");
+assert.strictEqual(C.routeAfterSignIn(false, false), "/(tabs)/reply");
+// What the account says. A server older than the field says nothing at all.
+assert.strictEqual(C.cloudAiConsent({ ai_consent: true }), true);
+assert.strictEqual(C.cloudAiConsent({ ai_consent: false }), false);
+assert.strictEqual(C.cloudAiConsent({ ai_consent: null }), null);
+assert.strictEqual(C.cloudAiConsent({ default_vibe: "Playful" }), undefined, "an older server does not know the field");
+assert.strictEqual(C.cloudAiConsent(null), undefined);
+assert.strictEqual(C.cloudAiConsent({ ai_consent: "yes" }), null, "only true and false are answers");
+// Phone and account together.
+assert.deepStrictEqual(C.mergeAiConsent(null, null), { value: null, push: false }, "no answer anywhere");
+assert.deepStrictEqual(C.mergeAiConsent(null, undefined), { value: null, push: false });
+assert.deepStrictEqual(C.mergeAiConsent(null, true), { value: true, push: false }, "agreed on another phone: not asked again");
+assert.deepStrictEqual(C.mergeAiConsent(null, false), { value: false, push: false });
+assert.deepStrictEqual(C.mergeAiConsent({ value: true, synced: true }, false), { value: false, push: false }, "turned off on another phone");
+assert.deepStrictEqual(C.mergeAiConsent({ value: false, synced: true }, true), { value: true, push: false });
+assert.deepStrictEqual(C.mergeAiConsent({ value: false, synced: false }, true), { value: false, push: true }, "turned off here while offline wins and is sent");
+assert.deepStrictEqual(C.mergeAiConsent({ value: true, synced: false }, null), { value: true, push: true }, "an answer the account never got is sent again");
+assert.deepStrictEqual(C.mergeAiConsent({ value: true, synced: false }, undefined), { value: true, push: true }, "kept through a server that cannot store it");
+assert.deepStrictEqual(C.mergeAiConsent({ value: true, synced: true }, null), { value: true, push: true }, "the account lost it: send it again");
+assert.deepStrictEqual(C.mergeAiConsent({ value: true, synced: true }, true), { value: true, push: false });
+// What the server made of an answer.
+assert.strictEqual(C.storeOutcome(true, { ok: true, prefs: { ai_consent: true } }), "stored");
+assert.strictEqual(C.storeOutcome(false, { ok: true, prefs: { ai_consent: false } }), "stored");
+assert.strictEqual(C.storeOutcome(true, { ok: true, prefs: { default_vibe: "Playful" } }), "unsupported");
+assert.strictEqual(C.storeOutcome(true, { ok: true, prefs: { ai_consent: null } }), "unsupported");
+assert.strictEqual(C.storeOutcome(true, { ok: false, status: 400 }), "unsupported", "an older server drops the field and answers 400");
+assert.strictEqual(C.storeOutcome(true, { ok: false }), "failed", "no connection");
+assert.strictEqual(C.storeOutcome(true, { ok: false, status: 500 }), "failed");
+assert.strictEqual(C.storeOutcome(true, { ok: false, status: 503 }), "failed");
+// The server's own refusal.
+assert.strictEqual(C.isConsentRefusal(403, "ai_consent_required"), true);
+assert.strictEqual(C.isConsentRefusal(403, "Forbidden"), false);
+assert.strictEqual(C.isConsentRefusal(401, "ai_consent_required"), false);
+assert.strictEqual(C.isConsentRefusal(undefined, undefined), false);
+console.log("consent: who may send, where sign in goes, phone and account, the server's answers: 41/41 pass");
+}

@@ -26,10 +26,12 @@ import {
   PREFS_KEY,
   REPLY_LOCAL_KEY,
   FACT_SOURCES_KEY,
+  AI_CONSENT_KEY,
 } from "@/src/config/storage-keys";
 import { cancelAllNotifications, resyncNotificationsFromStorage } from "@/src/utils/notifications";
 import { askStore } from "@/src/lib/ask-conversations";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
+import { loadAiConsent, markAiConsentChecked, reconcileAiConsent, resetAiConsent } from "@/src/lib/ai-consent";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
 import { identify, resetAnalytics, track } from "@/src/lib/analytics";
 import { LAUNCH_CHECK_TIMEOUT_MS, sessionCheckFailure } from "@/src/utils/session-logic";
@@ -84,6 +86,7 @@ const LOCAL_SESSION_KEYS = [
   PENDING_GUESSES_KEY,
   REPLY_LOCAL_KEY,
   FACT_SOURCES_KEY,
+  AI_CONSENT_KEY,
 ];
 
 // How a session came to exist, for the signup and login analytics events.
@@ -130,12 +133,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setBootstrap(data);
       setUser(data.user);
       await hydrateFromCloud(data.preferences);
+      // The answer to "may this be sent to Anthropic" follows the account too.
+      await reconcileAiConsent(data.preferences);
       // The Ask Lovli thread in `data.ask_thread` is taken in by AskContext,
       // which knows which conversations this phone already has.
       // Reminder schedules follow the restored preferences.
       resyncNotificationsFromStorage();
       return data;
     } catch {
+      // The account could not be asked. The phone's own copy stands for now.
+      markAiConsentChecked();
       return null;
     }
   }, []);
@@ -144,6 +151,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { access_token, user: u } = await authTestLogin();
       await setAuthToken(access_token);
+      // As a real sign in does, so the consent answer is known before routing.
+      await hydrateFromAccount();
       setUser(u);
       setStatus("authed");
       identify(u.id, u.plan);
@@ -152,7 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Backend gate is off or unreachable — fall back to the normal login screen.
       return null;
     }
-  }, []);
+  }, [hydrateFromAccount]);
 
   const refreshMe = useCallback(async (): Promise<User | null> => {
     const token = await loadAuthToken().catch(() => null);
@@ -165,6 +174,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setStatus("unauthed");
       return null;
     }
+    // What this phone already knows about the consent answer, before routing.
+    await loadAiConsent();
     try {
       const me = await authMe(LAUNCH_CHECK_TIMEOUT_MS);
       setUser(me);
@@ -276,6 +287,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       // Later events on this device must not be tied to the old account.
       resetAnalytics();
+      // The next account to sign in here answers for itself.
+      resetAiConsent();
       setBootstrap(null);
       setUser(null);
       setStatus("unauthed");

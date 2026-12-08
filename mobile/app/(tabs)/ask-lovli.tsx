@@ -14,6 +14,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AskInput } from "@/src/components/ask/AskInput";
+import { useAiConsentGate } from "@/src/hooks/useAiConsent";
+import { getAiConsentState } from "@/src/lib/ai-consent-state";
+import { canSendToModel } from "@/src/utils/consent-logic";
 import { Banner } from "@/src/components/Banner";
 import { Icon } from "@/src/components/Icon";
 import { IconButton } from "@/src/components/IconButton";
@@ -69,6 +72,7 @@ export default function AskLovliScreen() {
   const { user } = useAuth();
   const ask = useAsk();
   const draft = useReplyDraft();
+  const ensureConsent = useAiConsentGate();
   const keyboardVisible = useKeyboardVisible();
   const online = useOnline();
 
@@ -88,7 +92,7 @@ export default function AskLovliScreen() {
   const person = ask.homePersonId ? draft.people.find((p) => p.id === ask.homePersonId) || null : null;
   const blocked = ask.busy || !online;
 
-  const begin = (raw: string): boolean => {
+  const begin = async (raw: string): Promise<boolean> => {
     const text = raw.trim();
     if (!text || blocked) return false;
     Keyboard.dismiss();
@@ -97,6 +101,8 @@ export default function AskLovliScreen() {
       draft.openLimit();
       return false;
     }
+    // No yes on record yet: the consent screen, and the text stays here.
+    if (!(await ensureConsent())) return false;
     if (!ask.start(text, person?.id ?? null)) return false;
     router.push("/ask/chat");
     return true;
@@ -124,7 +130,9 @@ export default function AskLovliScreen() {
           const text = typeof pending?.text === "string" ? pending.text : "";
           if (!text.trim()) return;
           const personId = typeof pending?.personId === "string" ? pending.personId : null;
-          if (askRef.current.start(text, personId)) {
+          // Without a yes on record the handed over text waits in the field,
+          // and sending it asks first.
+          if (canSendToModel(getAiConsentState().value) && askRef.current.start(text, personId)) {
             router.push("/ask/chat");
           } else {
             // Lovli is still answering somewhere else. Keep the text here.
@@ -233,8 +241,8 @@ export default function AskLovliScreen() {
       <AskInput
         value={input}
         onChangeText={setInput}
-        onSend={() => {
-          if (begin(input)) setInput("");
+        onSend={async () => {
+          if (await begin(input)) setInput("");
         }}
         placeholder="Tell me what's happening..."
         busy={ask.busy}

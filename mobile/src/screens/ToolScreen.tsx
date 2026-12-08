@@ -31,6 +31,7 @@ import {
   runFeature,
 } from "@/src/api/endpoints";
 import { extractErrorMessage } from "@/src/api/client";
+import { useAiConsentGate } from "@/src/hooks/useAiConsent";
 import { Banner } from "@/src/components/Banner";
 import { Button } from "@/src/components/Button";
 import { Composer, ComposerBanner } from "@/src/components/Composer";
@@ -103,6 +104,7 @@ export const ToolScreen: React.FC<{ toolId: ToolId }> = ({ toolId }) => {
   const router = useRouter();
   const toast = useToast();
   const draft = useReplyDraft();
+  const ensureConsent = useAiConsentGate();
   const input = useDraftInput();
   const side = useSidePadding();
   const insets = useSafeAreaInsets();
@@ -324,7 +326,7 @@ export const ToolScreen: React.FC<{ toolId: ToolId }> = ({ toolId }) => {
     router.push("/replies");
   };
 
-  const run = () => {
+  const run = async () => {
     if (!valid || !online || uploading || writing) return;
     Keyboard.dismiss();
     // Free plan with nothing left: the sheet, with the input still here.
@@ -332,6 +334,8 @@ export const ToolScreen: React.FC<{ toolId: ToolId }> = ({ toolId }) => {
       draft.openLimit();
       return;
     }
+    // No yes on record yet: the consent screen, and nothing is sent without one.
+    if (!(await ensureConsent())) return;
     if (sendsReplies) runFirstMessage();
     else runTool();
   };

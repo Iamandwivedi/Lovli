@@ -785,6 +785,15 @@ Changed in Phase 8 from the checks at 320, 360, 390 and 430 wide and at large te
 7. On Reply home, when the caption beside the person chip has less than about 72 of width, it drops to its own line under the chip.
 8. Text size. Headings, section labels and labels inside fixed height controls (buttons, chips, badges, links, single line fields, the composer) follow the system text size up to 1.4 times, just past the largest standard size. Everything a person reads (body copy, replies, chat bubbles, notes, results, list rows) follows it all the way. The values are `textScaleCap` in `mobile/src/theme/typography.ts`.
 
+Added after Phase 8 (2026-12-08): consent before data goes to Anthropic. Approved by Aman.
+
+1. App Store guideline 5.1.2(i) needs explicit permission before personal data goes to a third party AI. One screen, `mobile/app/consent.tsx`, is shown once after sign in: before Quick setup for a new account, and at the next launch for an existing account with no answer stored.
+2. Copy, all in `mobile/src/constants/ai-consent.ts`. Title "How Lovli writes your replies". Body "Lovli uses AI from Anthropic. When you ask for help, the chat you share, any screenshots, and your notes about that person are sent to Anthropic to write your reply." Second line "Nothing is sent until you ask." Buttons "Agree and continue" and "Not now". Footer links "Terms" and "Privacy Policy".
+3. "Not now" enters the app. The same screen returns the first time the user taps "Get replies", send in Ask Lovli, or a tool's main button, and nothing is sent without an Agree. Agreeing counts only once it is saved: if it cannot be saved the screen says "Couldn't save that" / "Check your connection and try again." and stays. After "Not now" on a request the toast is "Nothing was sent. I can't write for you without this."
+4. What Lovli keeps has the switch "Send to Anthropic" / "Needed for replies, Ask Lovli and the tools." and the footnote "To write your replies, what you share is sent to Anthropic, our AI provider."
+5. The answer is stored on the account as `ai_consent` with `ai_consent_at` (backend branch `backend-ai-consent`). The server records it and refuses nothing unless `AI_CONSENT_REQUIRED=true`, which stays off for now. That branch also removes the Emergent path, so Anthropic is the only recipient the code can reach.
+6. The three item list is final while `MEMORY_ENGINE_ENABLED` is off in production, which Aman confirmed. If it is turned on, the body must also name how the user writes.
+
 ## 10. Phases
 
 One branch, `ivory-cobalt`. One commit per phase. Stop after each phase and wait.

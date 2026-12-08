@@ -12,6 +12,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useNavigation, useRouter } from "expo-router";
 import { getClientLocalDate, patchMemoryCard, postFeedback } from "@/src/api/endpoints";
+import { useAiConsentGate } from "@/src/hooks/useAiConsent";
 import { extractErrorMessage } from "@/src/api/client";
 import { Banner } from "@/src/components/Banner";
 import { Screen, useSidePadding } from "@/src/components/Screen";
@@ -45,6 +46,7 @@ export default function RepliesScreen() {
   const navigation = useNavigation();
   const toast = useToast();
   const draft = useReplyDraft();
+  const ensureConsent = useAiConsentGate();
   const side = useSidePadding();
   const { status, result, meta, writingFor } = draft;
 
@@ -114,11 +116,13 @@ export default function RepliesScreen() {
   const failure = draft.banner ? GENERATION_BANNERS[draft.banner.kind] : null;
 
   // A change (a tone chip or regenerate) uses one reply, like the first set.
-  const change = (toneHint: string | null) => {
+  const change = async (toneHint: string | null) => {
     if (outOfReplies) {
       draft.openLimit();
       return;
     }
+    // Reached only after a yes, unless it was turned off since.
+    if (!(await ensureConsent())) return;
     draft.generate(toneHint);
   };
 

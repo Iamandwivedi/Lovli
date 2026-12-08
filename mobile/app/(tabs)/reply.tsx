@@ -33,6 +33,7 @@ import { PersonSheet } from "@/src/components/reply/PersonSheet";
 import { languageLabel } from "@/src/constants/languages";
 import { useAuth } from "@/src/context/AuthContext";
 import { useReplyDraft } from "@/src/context/ReplyDraftContext";
+import { useAiConsentGate } from "@/src/hooks/useAiConsent";
 import { useComposerActions } from "@/src/hooks/useComposerActions";
 import { useKeyboardVisible } from "@/src/hooks/useKeyboardVisible";
 import { useOnline } from "@/src/hooks/useOnline";
@@ -89,6 +90,7 @@ export default function ReplyScreen() {
   const showInvalid =
     blurred && !valid && draft.text.trim().length > 0 && draft.shots.length === 0 && draft.quotes.length === 0;
 
+  const ensureConsent = useAiConsentGate();
   const recent = recentPerson(draft.people, draft.lastPersonId);
   const { width, fontScale } = useWindowDimensions();
   const pickupStacked = !!recent && pickupButtonsStacked(width, recent.nickname, fontScale);
@@ -101,7 +103,7 @@ export default function ReplyScreen() {
     situationSelected: !!draft.situation,
   });
 
-  const getReplies = (toneHint?: string | null) => {
+  const getReplies = async (toneHint?: string | null) => {
     if (!valid || !online || uploading || writing) return;
     Keyboard.dismiss();
     // Free plan with nothing left: the sheet, with the input still here.
@@ -109,6 +111,8 @@ export default function ReplyScreen() {
       draft.openLimit();
       return;
     }
+    // No yes on record yet: the consent screen, and nothing is sent without one.
+    if (!(await ensureConsent())) return;
     draft.generate(toneHint);
     router.push("/replies");
   };

@@ -11,6 +11,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
 import { authDraft } from "@/src/lib/auth-draft";
+import { routeAfterAuth } from "@/src/navigation/route-after-auth";
 import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 export default function SignupScreen() {
@@ -46,9 +47,10 @@ export default function SignupScreen() {
     }
     try {
       setLoading(true);
-      await signup(name.trim(), email.trim(), password);
+      const user = await signup(name.trim(), email.trim(), password);
       authDraft.clear();
-      router.replace("/onboarding");
+      // A new account: the consent screen first, then Quick setup.
+      routeAfterAuth(user, router);
     } catch (err) {
       toast.error(extractErrorMessage(err, "Could not create your account."));
     } finally {

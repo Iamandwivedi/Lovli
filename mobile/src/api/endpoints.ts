@@ -1,5 +1,8 @@
 // Typed methods that mirror the live Lovli backend.
 import { api } from "./client";
+import type { AxiosError } from "axios";
+import { AiConsentRequiredError, assertAiConsent, setAiConsentState } from "@/src/lib/ai-consent-state";
+import { isConsentRefusal } from "@/src/utils/consent-logic";
 import { cleanDashesDeep } from "@/src/utils/cleanCopy";
 
 export type PlatformValue = "instagram" | "dating_platform" | "whatsapp";
@@ -228,7 +231,7 @@ export const patchSettings = async (body: {
 // ---- Ask Lovli (PR-V2-4) ----------------------------------------------------
 export type AskLovliTurn = { role: "user" | "lovli"; text: string };
 
-export const askLovli = async (
+const askLovliRequest = async (
   message: string,
   history: AskLovliTurn[],
   personId?: string | null,
@@ -286,7 +289,7 @@ export type GenerateInput = {
 /** Lets the caller abort the HTTP request itself (Cancel on the Writing screen). */
 export type RequestOptions = { signal?: AbortSignal };
 
-export const generateReplies = async (input: GenerateInput, opts?: RequestOptions) => {
+const generateRepliesRequest = async (input: GenerateInput, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("platform", input.platform);
   form.append("vibe", input.vibe);
@@ -319,7 +322,7 @@ export type DecodeResult = {
   next_move: { wingman: string; likely_outcome: string };
 };
 
-export const decodeSituation = async (input: {
+const decodeSituationRequest = async (input: {
   manual_text?: string;
   memory_card_id?: string | null;
   language?: Language;
@@ -355,7 +358,7 @@ export type FeatureResult = {
   replies: string[];
 };
 
-export const runFeature = async (input: {
+const runFeatureRequest = async (input: {
   feature_id: string;
   manual_text?: string;
   text_secondary?: string;
@@ -494,12 +497,16 @@ export type UserPreferences = {
   notif_checkin: boolean;
   notif_details: boolean;
   app_lock: boolean;
+  /** Null until answered. Absent on a server older than the consent field. */
+  ai_consent?: boolean | null;
+  /** The server's time of the last change. Never sent by the app. */
+  ai_consent_at?: string | null;
   updated_at?: string;
 };
 
 export type UserPreferencesUpdate = Partial<
-  Omit<UserPreferences, "user_id" | "updated_at">
->;
+  Omit<UserPreferences, "user_id" | "updated_at" | "ai_consent" | "ai_consent_at">
+> & { ai_consent?: boolean };
 
 export const getPreferences = async () => {
   const { data } = await api.get<UserPreferences>("/preferences");
@@ -548,3 +555,33 @@ export const getBootstrap = async () => {
 export const joinWaitlist = async (email: string, source: string, what_you_want?: string) => {
   await api.post("/waitlist", { email, type: "pro", source, what_you_want });
 };
+
+// ---------- The four calls that go on to the model ----------
+// These are the only requests whose content is sent to Anthropic: replies,
+// Ask Lovli, decode and the feature tools. Each one passes through `toModel`,
+// which sends nothing unless the user has agreed (App Store guideline
+// 5.1.2(i)). The screens ask before they call, so the check here should never
+// be what stops a request. It is here so that a path nobody thought of still
+// sends nothing.
+async function toModel<T>(send: () => Promise<T>): Promise<T> {
+  assertAiConsent();
+  try {
+    return await send();
+  } catch (err) {
+    // The server's own check, for when AI_CONSENT_REQUIRED is on: believe it,
+    // so the next tap shows the consent screen.
+    const res = (err as AxiosError<{ detail?: unknown }>)?.response;
+    if (isConsentRefusal(res?.status, res?.data?.detail)) {
+      setAiConsentState({ value: false, checked: true });
+      throw new AiConsentRequiredError();
+    }
+    throw err;
+  }
+}
+
+export const askLovli: typeof askLovliRequest = (...args) => toModel(() => askLovliRequest(...args));
+export const generateReplies: typeof generateRepliesRequest = (...args) =>
+  toModel(() => generateRepliesRequest(...args));
+export const decodeSituation: typeof decodeSituationRequest = (...args) =>
+  toModel(() => decodeSituationRequest(...args));
+export const runFeature: typeof runFeatureRequest = (...args) => toModel(() => runFeatureRequest(...args));

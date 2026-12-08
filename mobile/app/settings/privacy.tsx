@@ -9,6 +9,10 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { deleteAllGenerations } from "@/src/api/endpoints";
+import { AI_CONSENT } from "@/src/constants/ai-consent";
+import { useAiConsent } from "@/src/hooks/useAiConsent";
+import { answerAiConsent } from "@/src/lib/ai-consent";
+import { canSendToModel } from "@/src/utils/consent-logic";
 import { extractErrorMessage } from "@/src/api/client";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
@@ -35,6 +39,19 @@ export default function PrivacyScreen() {
   const side = useSidePadding();
 
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  // ---- Sending to Anthropic ----
+  // On is an explicit yes and is recorded before it counts. Off takes effect
+  // on this phone at once.
+  const consent = useAiConsent();
+  const [savingConsent, setSavingConsent] = useState(false);
+  const changeConsent = async (next: boolean) => {
+    if (savingConsent) return;
+    setSavingConsent(true);
+    const outcome = await answerAiConsent(next);
+    setSavingConsent(false);
+    if (outcome === "failed") toast.error(`${AI_CONSENT.saveFailedTitle}. ${AI_CONSENT.saveFailedBody}`);
+  };
   const [deletingHistory, setDeletingHistory] = useState(false);
 
   const [allOpen, setAllOpen] = useState(false);
@@ -116,6 +133,19 @@ export default function PrivacyScreen() {
         <View style={styles.section}>
           <SectionLabel>Your controls</SectionLabel>
           <GroupedList>
+            <ListRow
+              title={AI_CONSENT.rowTitle}
+              subtitle={AI_CONSENT.rowLine}
+              right={
+                <Switch
+                  value={canSendToModel(consent.value)}
+                  onValueChange={changeConsent}
+                  disabled={savingConsent}
+                  accessibilityLabel={`${AI_CONSENT.rowTitle}. ${AI_CONSENT.rowLine}`}
+                  testID="switch-ai-consent"
+                />
+              }
+            />
             <ListRow
               title="Use People notes when writing replies"
               right={

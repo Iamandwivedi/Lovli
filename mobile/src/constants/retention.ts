@@ -48,4 +48,7 @@ export const RETENTION_BLOCKS: readonly RetentionBlock[] = [
   },
 ];
 
-export const RETENTION_FOOTNOTE = "To write your replies, what you share is sent to our AI provider.";
+// Names the recipient (App Store guideline 5.1.2(i)). Anthropic is the only
+// one: backend/llm_service.py has no other provider. Proposed by Claude on
+// 2026-12-08, kept by Aman.
+export const RETENTION_FOOTNOTE = "To write your replies, what you share is sent to Anthropic, our AI provider.";

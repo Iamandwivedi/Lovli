@@ -15,7 +15,10 @@ import { Banner } from "@/src/components/Banner";
 import { LoadingDots } from "@/src/components/LoadingDots";
 import { Wordmark } from "@/src/components/Wordmark";
 import { useAuth } from "@/src/context/AuthContext";
+import { useAiConsent } from "@/src/hooks/useAiConsent";
 import { useOnline } from "@/src/hooks/useOnline";
+import { needsQuickSetup } from "@/src/navigation/route-after-auth";
+import { routeAfterSignIn } from "@/src/utils/consent-logic";
 import { holdingBanner } from "@/src/utils/session-logic";
 import { colors, layout } from "@/src/theme";
 
@@ -23,12 +26,28 @@ import { colors, layout } from "@/src/theme";
 // so a tap on "Try again" visibly does something.
 const MIN_RETRY_MS = 700;
 
+// How long the splash waits to hear the account's consent answer.
+const CONSENT_WAIT_MS = 6000;
+
 export default function Splash() {
   const { isChecking, isAuthed, isOnHold, retrySession, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const online = useOnline();
   const [retrying, setRetrying] = useState(false);
+  const consent = useAiConsent();
+
+  // With no answer on this phone, the account may still have one (a new phone,
+  // a reinstall). The splash waits a moment for it, so someone who already
+  // agreed is not asked again. If the account cannot be reached in that time,
+  // the app opens and the question waits for the first request.
+  const [waitedForConsent, setWaitedForConsent] = useState(false);
+  const consentKnown = consent.value !== null || consent.checked || waitedForConsent;
+  useEffect(() => {
+    if (!isAuthed || consentKnown) return;
+    const timer = setTimeout(() => setWaitedForConsent(true), CONSENT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [isAuthed, consentKnown]);
 
   useEffect(() => {
     if (isChecking || isOnHold) return;
@@ -36,17 +55,12 @@ export default function Splash() {
       router.replace("/welcome");
       return;
     }
-    // Authed: decide onboarding vs main.
-    // Dev auto-login bypasses onboarding entirely so the tester lands on Reply.
-    const devAutoLogin = process.env.EXPO_PUBLIC_DEV_AUTO_LOGIN === "true";
-    const hasDefaults =
-      !!user?.preferred_platform || !!user?.onboarding_complete;
-    if (!hasDefaults && !devAutoLogin) {
-      router.replace("/onboarding");
-    } else {
-      router.replace("/(tabs)/reply");
-    }
-  }, [isChecking, isOnHold, isAuthed, user, router]);
+    if (!consentKnown) return;
+    // Authed: the consent screen if it was never answered and the account was
+    // reached, then Quick setup or the app.
+    const answer = consent.checked ? consent.value : consent.value ?? false;
+    router.replace(routeAfterSignIn(answer, needsQuickSetup(user)));
+  }, [isChecking, isOnHold, isAuthed, user, router, consentKnown, consent.checked, consent.value]);
 
   const busy = useRef(false);
   const tryAgain = useCallback(async () => {

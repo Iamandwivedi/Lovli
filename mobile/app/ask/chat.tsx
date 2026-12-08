@@ -9,6 +9,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AskInput } from "@/src/components/ask/AskInput";
+import { useAiConsentGate } from "@/src/hooks/useAiConsent";
 import { Banner } from "@/src/components/Banner";
 import { ChatBubble } from "@/src/components/ChatBubble";
 import { Dialog } from "@/src/components/Dialog";
@@ -78,6 +79,7 @@ export default function AskChatScreen() {
   const toast = useToast();
   const ask = useAsk();
   const draft = useReplyDraft();
+  const ensureConsent = useAiConsentGate();
   const keyboardVisible = useKeyboardVisible();
   const online = useOnline();
   const removeFocus = useFocusRing();
@@ -106,7 +108,7 @@ export default function AskChatScreen() {
     if (missing && !leaving.current) router.dismissTo("/(tabs)/ask-lovli");
   }, [missing, router]);
 
-  const send = () => {
+  const send = async () => {
     if (!input.trim() || ask.busy || !online) return;
     // Free plan with nothing left today: the sheet, and the text stays here.
     if (draft.usageReady && remainingReplies(draft.usage) <= 0) {
@@ -114,6 +116,8 @@ export default function AskChatScreen() {
       draft.openLimit();
       return;
     }
+    // Reached only after a yes, unless it was turned off since.
+    if (!(await ensureConsent())) return;
     if (ask.send(input)) setInput("");
   };
 
@@ -209,7 +213,9 @@ export default function AskChatScreen() {
           {messages.map((m) => {
             if (m.role === "user") {
               return m.failed ? (
-                <FailedMessage key={m.id} message={m} onRetry={() => ask.retry(m.id)} />
+                <FailedMessage key={m.id} message={m} onRetry={async () => {
+                    if (await ensureConsent()) ask.retry(m.id);
+                  }} />
               ) : (
                 <ChatBubble key={m.id} text={m.text} variant="user" testID="ask-user-message" />
               );

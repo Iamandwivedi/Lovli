@@ -28,3 +28,7 @@ export const REPLY_LOCAL_KEY = "lovli_reply_local";
 // The server stores no source on a fact, so this lives on the phone:
 // { [personId]: string[] } (the fact texts, lower case)
 export const FACT_SOURCES_KEY = "lovli_fact_sources";
+// The answer to "may what you share be sent to Anthropic": { value, synced }.
+// The account holds the record. This copy lets the app decide at launch and
+// offline, and carries an answer the account does not have yet.
+export const AI_CONSENT_KEY = "lovli_ai_consent";
