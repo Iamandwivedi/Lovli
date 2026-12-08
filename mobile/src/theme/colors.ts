@@ -1,131 +1,122 @@
-// Lovli design tokens — V3 dark glass.
-// Source of truth: lovli-design-system/project/Lovli UI Kit.dc.html.
-// Legacy names are preserved as aliases so older screens keep compiling.
+// Lovli design tokens: Ivory & Cobalt.
+// Spec: docs/CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md, section 1.
+// Artboards: docs/design/ivory-cobalt/.
+// Light ivory background, white cards with hairline borders, one cobalt accent.
+// No gradient, blur or glow anywhere. Every colour in the app is named here:
+// screens and components use these tokens, never a hex value of their own.
 
-export const colors = {
-  // -- Base surfaces (V3 dark) --
-  bg: "#050509",              // Screen gradient top
-  bgBottom: "#0A0918",        // Screen gradient bottom
-  heroBgBottom: "#0A0918",    // Hero/emotional screens gradient bottom
-  surface: "rgba(17,18,28,0.86)",         // Standard dark material
-  surfaceRaised: "rgba(255,255,255,0.10)", // Elevated translucent material
-  surfaceSoft: "rgba(255,255,255,0.045)",
-  glassFill: "rgba(255,255,255,0.10)",
-  glassFillLow: "rgba(255,255,255,0.06)",
-  glassStroke: "rgba(255,255,255,0.10)",
-  glassStrokeStrong: "rgba(255,255,255,0.16)",
-  hairline: "#262737",        // 1px card border
-  border: "#262737",          // alias
-  divider: "#1B1C29",         // inner row divider
+const tokens = {
+  // -- Surfaces --
+  bg: "#F7F5EF", // app background (ivory)
+  surface: "#FFFFFF", // cards, inputs, sheets, navigation
 
-  // -- Primary CTA (white pill) --
-  ctaBg: "#FFFFFF",
-  ctaBorder: "#E5E7EB",
-  ctaText: "#050509",
-  ctaShadow: "rgba(167,139,250,0.22)",
-  // Legacy glossy-black CTA tokens -> white CTA equivalents
-  ctaBase: "#FFFFFF",
-  ctaGlossMid: "#FFFFFF",
-  ctaGlossTop: "#FFFFFF",
-  ctaHighlight: "rgba(255,255,255,0)",
-  ctaSheen: "rgba(255,255,255,0)",
-
-  // -- Avatar / accent gradient (135deg lavender → deep violet) --
-  gradientStart: "#A78BFA",
-  gradientEnd: "#8B5CF6",
-
-  // -- Accents --
-  violet: "#A78BFA",          // accent lavender (alias)
-  violetDeep: "#8B5CF6",      // deep violet — gradient end
-  lavender: "#A78BFA",
-  lavenderSoft: "#C4B5FD",    // lavender TEXT
-  lavenderText: "#C4B5FD",    // alias, explicit
-  violetTint: "rgba(167,139,250,0.14)",       // lavender tint fill
-  violetTintBorder: "rgba(167,139,250,0.3)",  // lavender tint border
+  // -- Brand --
+  brand: "#1746D1", // primary actions, selected, links, brand mark (cobalt)
+  brandPressed: "#1235A6",
+  brandTint: "#E5EBFF", // selected option, active tab, Lovli's pick
+  onBrand: "#FFFFFF", // label on a brand or negative fill
 
   // -- Text --
-  text: "#F8FAFC",            // primary
-  textPrimary: "#F8FAFC",     // alias
-  textSoft: "#E5E7EB",        // body
-  textMuted: "#A1A1AA",       // secondary / sub-copy
-  textSecondary: "#A1A1AA",   // alias
-  textFaint: "#8A8A94",       // muted — placeholders, captions (≥4.7:1 on cards; was #71717A at 3.3:1)
-  textDim: "#52525B",         // faint
-  textDisabled: "#3F3F46",
+  text: "#111827",
+  textSecondary: "#555B66", // supporting text, placeholders, inactive tabs
+
+  // -- Lines --
+  border: "#DDDCD6", // decorative borders and dividers only (1.3:1 on ivory)
+  inputEdge: "#85837C", // boundary of inputs and unselected controls (3:1)
+
+  // -- Disabled --
+  disabledFill: "#ECEAE4",
+  disabledText: "#8B8E96",
 
   // -- Semantic --
-  greenFlag: "#4ADE80",
-  amber: "#D9A96E",           // warmth / free count / interested
-  pink: "#D6A6B0",            // flirt, watch-outs, destructive text
-  sky: "#9EC5DF",             // info
-  green: "#86C89D",           // good signs
-  redFlag: "#D6A6B0",         // rose/pink — red-flag icon
-  roseTint: "rgba(214,166,176,0.12)",
+  positive: "#176B5B",
+  positiveBg: "#DDECE4",
+  negative: "#B8394B",
+  negativeBg: "#F8DEE1",
+  negativeOnBg: "#A32D3F", // error text and icon on negativeBg (negative is 4.44:1 there)
+  caution: "#8A5000",
+  cautionBg: "#FFF0D5",
 
-  // -- Shadows --
-  shadowCard: "rgba(0,0,0,0.55)",
-  shadowCta: "rgba(167,139,250,0.22)",
-
-  // -- Legacy aliases (kept so earlier callers don't break) --
-  rose: "#D6A6B0",
-  coral: "#D6A6B0",
-  card: "#11121C",
-  cardGlass: "#171827",
-  cardElevated: "#171827",
-  borderStrong: "rgba(167,139,250,0.30)",
-  blue: "#60A5FA",
-  danger: "#D6A6B0",
-  dangerSoft: "#D6A6B0",
-  success: "#86C89D",
-  lavenderGlow: "rgba(167,139,250,0.16)",
-  lavenderGlowSoft: "rgba(167,139,250,0.08)",
-  overlayDark: "rgba(5,5,9,0.65)",
-  scrim: "rgba(5,5,9,0.55)",
-  midnight: "#050509",
-  ctaGlow: "rgba(167,139,250,0.35)",
+  // -- From the artboards --
+  scrim: "rgba(17,24,39,0.38)", // behind sheets and dialogs
+  toastBg: "#111827",
+  skeleton: "#DDDCD6", // skeleton bars on white
+  skeletonOnTint: "#C9D5FB", // skeleton bars on brandTint
+  skeletonOnTintStrong: "#B9C7F5", // first skeleton bar on brandTint
+  thumbBusyOverlay: "rgba(247,245,239,0.82)",
+  thumbFailedOverlay: "rgba(248,222,225,0.9)",
+  shadow: "#111827", // shadow colour for the three floating things below
 } as const;
 
-export const space = {
-  xs: 4,
-  s: 8,
-  m: 12,
-  l: 16,
-  xl: 24,
-  xxl: 32,
-  xxxl: 48,
+export const colors = tokens;
+
+/** Spacing steps: 4, 8, 12, 16, 20, 24, 32, 40. */
+export const spacing = {
+  s4: 4,
+  s8: 8,
+  s12: 12,
+  s16: 16,
+  s20: 20,
+  s24: 24,
+  s32: 32,
+  s40: 40,
 } as const;
 
-export const radii = {
-  sm: 10,
-  md: 14,
-  input: 16,
-  lg: 18,
-  card: 20,
-  xl: 22,
-  pill: 999,
+/** Screen side padding. Brand screens are Welcome, Auth, Onboarding, Premium. */
+export const layout = {
+  screenPadding: 20,
+  screenPaddingNarrow: 16, // at 320 wide
+  brandPadding: 24,
+  narrowWidth: 340,
+  maxContentWidth: 480, // tablet and desktop: one centred column
 } as const;
 
-export const fontSize = {
-  xs: 11,
-  sm: 12,
-  base: 14,
-  md: 15,
-  lg: 17,
-  xl: 20,
-  xxl: 24,
-  xxxl: 30,
+export const radius = {
+  small: 12, // thumbnail, icon tile, segment
+  inner: 14, // inner button, banner
+  input: 16, // input, option row, toast
+  card: 18,
+  large: 20, // composer, large card, Lovli's pick
+  dialog: 24,
+  button: 26, // buttons and sheet top corners
+  pill: 999, // chip and pill
 } as const;
 
-// V3 gradient stacks.
-export const gradients = {
-  // Avatar / accent gradient (135deg)
-  primary: ["#A78BFA", "#8B5CF6"] as const,
-  primaryAngled: { start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
-  // Default screen background (vertical)
-  screen: ["#050509", "#0A0918"] as const,
-  // Hero/emotional screens (Welcome, Generating, Premium)
-  hero: ["#050509", "#0A0918"] as const,
-  // Progress track fill
-  progress: ["#A78BFA", "#8B5CF6"] as const,
-  glow: ["rgba(167,139,250,0.24)", "rgba(56,189,248,0.05)"] as const,
+// Elevation: borders first. Only things that float get a shadow: the toast,
+// the dialog and the bottom navigation. Sheets use the scrim. Cards never
+// have a shadow.
+export const shadows = {
+  // design: 0 8 24 rgba(17,24,39,0.10)
+  nav: {
+    shadowColor: tokens.shadow,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  // design: 0 8 24 rgba(17,24,39,0.18)
+  float: {
+    shadowColor: tokens.shadow,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  // design: 0 12 32 rgba(17,24,39,0.12)
+  dialog: {
+    shadowColor: tokens.shadow,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+} as const;
+
+/** Motion durations in ms (spec 1.4). */
+export const motion = {
+  press: 120, // button press, chip select: colour change only
+  fade: 200, // toast, insight expand, thumbnail appear: fade and 8px slide
+  sheet: 300, // sheets and screen push, ease out
+  dots: 1200, // loading dots loop
+  pulse: 1400, // skeleton pulse loop
 } as const;

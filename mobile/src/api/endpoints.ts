@@ -1,5 +1,8 @@
 // Typed methods that mirror the live Lovli backend.
 import { api } from "./client";
+import type { AxiosError } from "axios";
+import { AiConsentRequiredError, assertAiConsent, setAiConsentState } from "@/src/lib/ai-consent-state";
+import { isConsentRefusal } from "@/src/utils/consent-logic";
 import { cleanDashesDeep } from "@/src/utils/cleanCopy";
 
 export type PlatformValue = "instagram" | "dating_platform" | "whatsapp";
@@ -169,8 +172,10 @@ export const authTestLogin = async () => {
   return data;
 };
 
-export const authMe = async () => {
-  const { data } = await api.get<User>("/auth/me");
+// `timeoutMs` is for the check at launch, which must not wait as long as a
+// generation may.
+export const authMe = async (timeoutMs?: number) => {
+  const { data } = await api.get<User>("/auth/me", timeoutMs ? { timeout: timeoutMs } : undefined);
   return data;
 };
 
@@ -226,7 +231,7 @@ export const patchSettings = async (body: {
 // ---- Ask Lovli (PR-V2-4) ----------------------------------------------------
 export type AskLovliTurn = { role: "user" | "lovli"; text: string };
 
-export const askLovli = async (
+const askLovliRequest = async (
   message: string,
   history: AskLovliTurn[],
   personId?: string | null,
@@ -235,6 +240,9 @@ export const askLovli = async (
     message,
     history,
     person_id: personId ?? null,
+    // The phone's own date, as the other generation calls send it, so the
+    // daily count resets on the user's day and not on a guess.
+    client_local_date: getClientLocalDate(),
   });
   return cleanDashesDeep(data);
 };
@@ -275,14 +283,13 @@ export type GenerateInput = {
   image?: { uri: string; name: string; type: string } | null;
   // PR-INT: opt-in rich-mode (situation read + labeled replies).
   rich?: boolean;
-  // PR-V2-3: optional emotional/intent context (folded into the prompt).
-  feeling?: string | null;
-  intent?: string | null;
-  outcome?: string | null;
   goal?: string | null;
 };
 
-export const generateReplies = async (input: GenerateInput) => {
+/** Lets the caller abort the HTTP request itself (Cancel on the Writing screen). */
+export type RequestOptions = { signal?: AbortSignal };
+
+const generateRepliesRequest = async (input: GenerateInput, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("platform", input.platform);
   form.append("vibe", input.vibe);
@@ -293,9 +300,6 @@ export const generateReplies = async (input: GenerateInput) => {
   if (input.user_note && input.user_note.trim()) form.append("user_note", input.user_note.trim());
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.rich) form.append("rich", "true");
-  if (input.feeling && input.feeling.trim()) form.append("feeling", input.feeling.trim());
-  if (input.intent && input.intent.trim()) form.append("intent", input.intent.trim());
-  if (input.outcome && input.outcome.trim()) form.append("outcome", input.outcome.trim());
   if (input.goal && input.goal.trim()) form.append("goal", input.goal.trim());
   if (input.image) {
     // React Native FormData: pass an object with uri/name/type
@@ -303,6 +307,7 @@ export const generateReplies = async (input: GenerateInput) => {
   }
   const { data } = await api.post<Replies>("/generate-replies", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };
@@ -317,22 +322,21 @@ export type DecodeResult = {
   next_move: { wingman: string; likely_outcome: string };
 };
 
-export const decodeSituation = async (input: {
+const decodeSituationRequest = async (input: {
   manual_text?: string;
-  feeling?: string | null;
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
-}) => {
+}, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("client_local_date", getClientLocalDate());
   if (input.manual_text && input.manual_text.trim()) form.append("manual_text", input.manual_text.trim());
-  if (input.feeling) form.append("feeling", input.feeling);
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.language) form.append("language", input.language);
   if (input.image) form.append("image", input.image as unknown as Blob);
   const { data } = await api.post<DecodeResult>("/decode", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };
@@ -354,28 +358,27 @@ export type FeatureResult = {
   replies: string[];
 };
 
-export const runFeature = async (input: {
+const runFeatureRequest = async (input: {
   feature_id: string;
   manual_text?: string;
   text_secondary?: string;
   draft_text?: string;
-  feeling?: string | null;
   memory_card_id?: string | null;
   language?: Language;
   image?: { uri: string; name: string; type: string } | null;
-}) => {
+}, opts?: RequestOptions) => {
   const form = new FormData();
   form.append("feature_id", input.feature_id);
   form.append("client_local_date", getClientLocalDate());
   if (input.manual_text && input.manual_text.trim()) form.append("manual_text", input.manual_text.trim());
   if (input.text_secondary && input.text_secondary.trim()) form.append("text_secondary", input.text_secondary.trim());
   if (input.draft_text && input.draft_text.trim()) form.append("draft_text", input.draft_text.trim());
-  if (input.feeling) form.append("feeling", input.feeling);
   if (input.memory_card_id) form.append("memory_card_id", input.memory_card_id);
   if (input.language) form.append("language", input.language);
   if (input.image) form.append("image", input.image as unknown as Blob);
   const { data } = await api.post<FeatureResult>("/feature", form, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal: opts?.signal,
   });
   return cleanDashesDeep(data);
 };
@@ -494,12 +497,16 @@ export type UserPreferences = {
   notif_checkin: boolean;
   notif_details: boolean;
   app_lock: boolean;
+  /** Null until answered. Absent on a server older than the consent field. */
+  ai_consent?: boolean | null;
+  /** The server's time of the last change. Never sent by the app. */
+  ai_consent_at?: string | null;
   updated_at?: string;
 };
 
 export type UserPreferencesUpdate = Partial<
-  Omit<UserPreferences, "user_id" | "updated_at">
->;
+  Omit<UserPreferences, "user_id" | "updated_at" | "ai_consent" | "ai_consent_at">
+> & { ai_consent?: boolean };
 
 export const getPreferences = async () => {
   const { data } = await api.get<UserPreferences>("/preferences");
@@ -548,3 +555,33 @@ export const getBootstrap = async () => {
 export const joinWaitlist = async (email: string, source: string, what_you_want?: string) => {
   await api.post("/waitlist", { email, type: "pro", source, what_you_want });
 };
+
+// ---------- The four calls that go on to the model ----------
+// These are the only requests whose content is sent to Anthropic: replies,
+// Ask Lovli, decode and the feature tools. Each one passes through `toModel`,
+// which sends nothing unless the user has agreed (App Store guideline
+// 5.1.2(i)). The screens ask before they call, so the check here should never
+// be what stops a request. It is here so that a path nobody thought of still
+// sends nothing.
+async function toModel<T>(send: () => Promise<T>): Promise<T> {
+  assertAiConsent();
+  try {
+    return await send();
+  } catch (err) {
+    // The server's own check, for when AI_CONSENT_REQUIRED is on: believe it,
+    // so the next tap shows the consent screen.
+    const res = (err as AxiosError<{ detail?: unknown }>)?.response;
+    if (isConsentRefusal(res?.status, res?.data?.detail)) {
+      setAiConsentState({ value: false, checked: true });
+      throw new AiConsentRequiredError();
+    }
+    throw err;
+  }
+}
+
+export const askLovli: typeof askLovliRequest = (...args) => toModel(() => askLovliRequest(...args));
+export const generateReplies: typeof generateRepliesRequest = (...args) =>
+  toModel(() => generateRepliesRequest(...args));
+export const decodeSituation: typeof decodeSituationRequest = (...args) =>
+  toModel(() => decodeSituationRequest(...args));
+export const runFeature: typeof runFeatureRequest = (...args) => toModel(() => runFeatureRequest(...args));

@@ -1,35 +1,103 @@
-// Premium — V3 glass paywall. VISUAL ONLY (PAYMENTS_ENABLED=false):
-// CTA joins the pro waitlist via POST /api/waitlist {type:'pro', source:'premium_v2'}.
-// Modal screen — no tab bar.
+// Lovli Premium (spec 5.10). A modal, no tab bar.
+//
+// Top to bottom: "Lovli Premium" and Close, the struck line, the Fraunces
+// headline, three benefits, a flexible gap, the two plan cards (a radio
+// group), then the button, the line under it and the links.
+//
+// Payments are off today (`flags.PAYMENTS_ENABLED`, decision 19). While they
+// are, there is no trial button and there are no renewal terms, because
+// neither would be true: the button joins the waitlist, and afterwards the
+// confirmation takes its place. The drawn button, the renewal terms and the
+// "Payment didn't go through" banner (6.3) render only when the flag is on.
+//
+// Every number comes from src/utils/premium-logic.ts, where the saving and
+// the monthly figure are worked out from the two prices.
 import React, { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AmbientGlow } from "@/src/components/AmbientGlow";
-import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { Price, Rupee } from "@/src/components/Price";
-import { useAuth } from "@/src/context/AuthContext";
-import { useToast } from "@/src/context/ToastContext";
 import { joinWaitlist } from "@/src/api/endpoints";
 import { extractErrorMessage } from "@/src/api/client";
+import { Badge } from "@/src/components/Badge";
+import { Banner } from "@/src/components/Banner";
+import { Button } from "@/src/components/Button";
+import { Card } from "@/src/components/Card";
+import { Icon } from "@/src/components/Icon";
+import { IconButton } from "@/src/components/IconButton";
+import { LinkButton } from "@/src/components/LinkButton";
+import { useSidePadding } from "@/src/components/Screen";
+import { useFocusRing } from "@/src/components/focus";
+import { flags } from "@/src/config/flags";
+import { PRIVACY_URL, TERMS_URL } from "@/src/constants/links";
+import { useAuth } from "@/src/context/AuthContext";
+import { useToast } from "@/src/context/ToastContext";
 import { PaywallSource, track } from "@/src/lib/analytics";
-import { colors, gradients, radii, typography } from "@/src/theme";
-
-const OUTCOMES = [
-  "Unlimited replies, any situation",
-  "Relationship memory for everyone you're talking to",
-  "Deeper message decoding",
-  "Ask Lovli anytime, no limits",
-  "Priority AI: faster, sharper answers",
-];
+import { haptic } from "@/src/lib/haptics";
+import {
+  PREMIUM_BENEFITS,
+  PremiumPlan,
+  TRIAL_BUTTON,
+  WAITLIST_BUTTON,
+  WAITLIST_LINE,
+  planPeriod,
+  planPrice,
+  planSpoken,
+  savingBadge,
+  trialTerms,
+  yearlyPerMonthLine,
+} from "@/src/utils/premium-logic";
+import { colors, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
 const PAYWALL_SOURCES: PaywallSource[] = ["limit", "settings", "more"];
 
+const PlanCard: React.FC<{ plan: PremiumPlan; selected: boolean; onSelect: () => void }> = ({
+  plan,
+  selected,
+  onSelect,
+}) => {
+  const { focusProps, ringStyle } = useFocusRing();
+  return (
+    <Pressable
+      onPress={onSelect}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={planSpoken(plan)}
+      testID={`plan-${plan}`}
+      {...focusProps}
+      style={[styles.plan, selected ? styles.planSelected : styles.planPlain, ringStyle]}
+    >
+      {selected ? (
+        <View style={styles.radioOn}>
+          <Icon name="check" size={14} color={colors.onBrand} />
+        </View>
+      ) : (
+        <View style={styles.radioOff} />
+      )}
+      <View style={styles.planTexts}>
+        <View style={styles.planNameRow}>
+          <Text style={[styles.planName, plan === "monthly" && styles.planNamePlain]}>
+            {plan === "yearly" ? "Yearly" : "Monthly"}
+          </Text>
+          {plan === "yearly" ? <Badge label={savingBadge()} variant="positive" compact /> : null}
+        </View>
+        {plan === "yearly" ? <Text style={styles.planNote}>{yearlyPerMonthLine()}</Text> : null}
+      </View>
+      <View style={styles.planPriceBox}>
+        <Text style={styles.planPrice}>{planPrice(plan)}</Text>
+        <Text style={styles.planPeriod}>{planPeriod(plan)}</Text>
+      </View>
+    </Pressable>
+  );
+};
+
 export default function PremiumScreen() {
   const router = useRouter();
-  // Which entry point opened the paywall. Anything unexpected counts as direct.
+  const insets = useSafeAreaInsets();
+  const side = useSidePadding("brand");
+  const { user } = useAuth();
+  const toast = useToast();
+
+  // Which entry point opened this screen. Anything unexpected counts as direct.
   const params = useLocalSearchParams<{ source?: string }>();
   const source: PaywallSource = PAYWALL_SOURCES.includes(params.source as PaywallSource)
     ? (params.source as PaywallSource)
@@ -37,18 +105,27 @@ export default function PremiumScreen() {
   useEffect(() => {
     track("paywall_viewed", { source });
   }, [source]);
-  const { user } = useAuth();
-  const toast = useToast();
-  const [plan, setPlan] = useState<"yearly" | "monthly">("yearly");
+
+  const [plan, setPlan] = useState<PremiumPlan>("yearly");
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
+  // Set by the purchase flow when a payment fails. Nothing sets it while
+  // payments are off.
+  const [paymentFailed, setPaymentFailed] = useState(false);
 
-  const onCta = async () => {
-    if (joined) return;
+  const choose = (next: PremiumPlan) => {
+    if (next === plan) return;
+    haptic.selection();
+    setPlan(next);
+  };
+
+  const joinList = async () => {
+    if (joined || busy) return;
     try {
       setBusy(true);
       await joinWaitlist(user?.email || "", "premium_v2", plan);
       setJoined(true);
+      haptic.success();
       track("waitlist_joined", { plan });
     } catch (err) {
       toast.error(extractErrorMessage(err, "Could not save that. Try again."));
@@ -57,155 +134,187 @@ export default function PremiumScreen() {
     }
   };
 
-  const openLink = (url: string) => Linking.openURL(url).catch(() => {});
-  const insets = useSafeAreaInsets();
+  // The purchase itself arrives with payments. Until then the flag is off and
+  // nothing below that depends on it is drawn.
+  const startTrial = () => setPaymentFailed(false);
+
+  const restore = () => toast.show("Nothing to restore yet.");
+  const open = (url: string) => Linking.openURL(url).catch(() => {});
 
   return (
-    <LinearGradient colors={gradients.hero} style={{ flex: 1 }} testID="paywall-page">
-      <AmbientGlow size={420} style={styles.glow} />
+    // On iOS a modal is a sheet that already starts below the status bar, so
+    // the top inset is not added again there.
+    <View style={[styles.root, { paddingTop: Platform.OS === "ios" ? 8 : insets.top }]} testID="paywall-page">
+      <View style={styles.topRow}>
+        <Text style={styles.brand}>Lovli Premium</Text>
+        <IconButton
+          icon="x"
+          variant="plain"
+          accessibilityLabel="Close"
+          onPress={() => router.back()}
+          testID="paywall-close"
+        />
+      </View>
+
       <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: 24,
-          paddingTop: insets.top + 12,
-          paddingBottom: Math.max(insets.bottom, 24),
-        }}
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.body,
+          { paddingHorizontal: side, paddingBottom: Math.max(insets.bottom, 16) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <Pressable onPress={() => router.back()} style={styles.closeCircle} hitSlop={10} testID="paywall-close">
-            <Ionicons name="close" size={17} color={colors.textMuted} />
-          </Pressable>
-          <View style={styles.brandRow}>
-            <Text style={styles.brand}>LOVLI PREMIUM</Text>
-          </View>
-        </View>
-
-        {/* Before / after */}
         <Text style={styles.strike}>Overthinking every text.</Text>
-        <Text style={styles.h1} testID="paywall-headline">Always know{"\n"}what to say.</Text>
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header" testID="paywall-headline">
+          {"Always know\nwhat to say."}
+        </Text>
 
-        {/* Outcome checklist */}
-        <View style={styles.checklist}>
-          {OUTCOMES.map((o) => (
-            <View key={o} style={styles.checkRow}>
-              <View style={styles.checkCircle}>
-                <Ionicons name="checkmark" size={15} color={colors.green} />
+        <View style={styles.benefits}>
+          {PREMIUM_BENEFITS.map((benefit) => (
+            <View key={benefit} style={styles.benefit}>
+              <View style={styles.benefitIcon}>
+                <Icon name="check" size={15} color={colors.brand} />
               </View>
-              <Text style={styles.checkText}>{o}</Text>
+              <Text style={styles.benefitText}>{benefit}</Text>
             </View>
           ))}
         </View>
 
-        {/* Plans */}
-        <Pressable
-          onPress={() => setPlan("yearly")}
-          style={[styles.plan, plan === "yearly" ? styles.planSelected : styles.planFlat]}
-          testID="plan-yearly"
-        >
-          <View style={styles.bestValue}><Text style={styles.bestValueText}>BEST VALUE</Text></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.planName}>Yearly</Text>
-            <Text style={styles.planPerk}>2 months free</Text>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Price amount="291" style={styles.planPrice}><Text style={styles.planPer}>/mo</Text></Price>
-            <Price amount="3,499" style={styles.planNote}> billed yearly</Price>
-          </View>
-        </Pressable>
-        <Pressable
-          onPress={() => setPlan("monthly")}
-          style={[styles.plan, plan === "monthly" ? styles.planSelected : styles.planFlat, { marginTop: 10 }]}
-          testID="plan-monthly"
-        >
-          <Text style={[styles.planName, { flex: 1 }]}>Monthly</Text>
-          <Price amount="399" style={styles.planPrice}><Text style={styles.planPer}>/mo</Text></Price>
-        </Pressable>
+        {/* A flexible gap pins the plans and the button low. */}
+        <View style={styles.gap} />
 
-        {/* CTA / confirmation */}
-        {joined ? (
-          <View style={styles.confirm} testID="paywall-confirmation">
-            <Text style={styles.confirmTitle}>{"You're on the list."}</Text>
-            <Text style={styles.confirmSub}>
-              {"I'll ping you the moment Premium opens up. You're near the front."}
+        <View accessibilityRole="radiogroup" accessibilityLabel="Plan" style={styles.plans}>
+          <PlanCard plan="yearly" selected={plan === "yearly"} onSelect={() => choose("yearly")} />
+          <PlanCard plan="monthly" selected={plan === "monthly"} onSelect={() => choose("monthly")} />
+        </View>
+
+        {flags.PAYMENTS_ENABLED ? (
+          <View style={styles.cta}>
+            {paymentFailed ? (
+              <Banner
+                variant="error"
+                title="Payment didn't go through"
+                body="You haven't been charged. Check your payment method and try again."
+                actions={[{ label: "Try again", onPress: startTrial, testID: "payment-try-again" }]}
+                style={styles.failed}
+                testID="payment-failed-banner"
+              />
+            ) : null}
+            <Button label={TRIAL_BUTTON} onPress={startTrial} testID="paywall-cta" />
+            <Text style={styles.under} testID="paywall-terms">
+              {trialTerms(plan)}
             </Text>
           </View>
+        ) : joined ? (
+          <Card tinted style={styles.cta} testID="paywall-confirmation">
+            <Text style={styles.confirmTitle} accessibilityRole="header">
+              {"You're on the list."}
+            </Text>
+            <Text style={styles.confirmBody}>{"I'll ping you the moment Premium opens up."}</Text>
+          </Card>
         ) : (
-          <View style={{ marginTop: 22 }}>
-            <PrimaryButton
-              label="Start 7 days free"
-              onPress={onCta}
-              loading={busy}
-              testID="paywall-cta"
-            />
-            <View style={styles.footerLinks}>
-              <Text style={styles.footerText}>Then <Rupee style={styles.footerText} />3,499/year</Text>
-              <Text style={styles.footerSep}>·</Text>
-              <Pressable onPress={() => toast.success("Nothing to restore yet. Payments open soon.")} hitSlop={8} testID="paywall-restore">
-                <Text style={styles.footerText}>Restore</Text>
-              </Pressable>
-              <Text style={styles.footerSep}>·</Text>
-              <Pressable onPress={() => openLink("https://app.lovli.in/terms")} hitSlop={8}>
-                <Text style={styles.footerText}>Terms</Text>
-              </Pressable>
-            </View>
+          <View style={styles.cta}>
+            <Button label={WAITLIST_BUTTON} onPress={joinList} loading={busy} testID="paywall-cta" />
+            <Text style={styles.under} testID="paywall-waitlist-line">
+              {WAITLIST_LINE}
+            </Text>
           </View>
         )}
+
+        <View style={styles.links}>
+          <LinkButton label="Restore purchases" onPress={restore} style={styles.link} testID="paywall-restore" />
+          <LinkButton label="Terms" onPress={() => open(TERMS_URL)} style={styles.link} testID="paywall-terms-link" />
+          <LinkButton
+            label="Privacy"
+            onPress={() => open(PRIVACY_URL)}
+            style={styles.link}
+            testID="paywall-privacy-link"
+          />
+        </View>
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  glow: { position: "absolute", top: -120, alignSelf: "center" },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  closeCircle: {
-    width: 32, height: 32, borderRadius: 999, backgroundColor: "rgba(248,250,252,0.07)",
-    alignItems: "center", justifyContent: "center",
+  root: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1, width: "100%", maxWidth: layout.maxContentWidth, alignSelf: "center" },
+  topRow: {
+    height: 52,
+    paddingLeft: 20,
+    paddingRight: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    maxWidth: layout.maxContentWidth,
+    alignSelf: "center",
   },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  brand: { fontFamily: typography.fonts.bodyBold, fontSize: 13, letterSpacing: 0.5, color: colors.lavenderText },
+  brand: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.brand },
+  body: { flexGrow: 1 },
   strike: {
-    ...typography.body.base, fontSize: 15, color: colors.textFaint, marginTop: 34,
-    textDecorationLine: "line-through", textDecorationColor: "rgba(224,102,122,0.6)",
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    lineHeight: 24,
+    color: colors.textSecondary,
+    textDecorationLine: "line-through",
+    textDecorationColor: colors.negative,
+    marginTop: 12,
   },
-  h1: {
-    fontFamily: typography.fonts.displayBold, fontSize: 36, lineHeight: 41,
-    letterSpacing: 0, color: colors.text, marginTop: 8,
+  headline: { ...textStyles.display, color: colors.text, marginTop: 6 },
+  benefits: { gap: 12, marginTop: 24 },
+  benefit: { flexDirection: "row", alignItems: "center", gap: 12 },
+  benefitIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.brandTint,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  checklist: { gap: 14, marginTop: 26 },
-  checkRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  checkCircle: {
-    width: 22, height: 22, borderRadius: 999, backgroundColor: "rgba(134,200,157,0.14)",
-    borderWidth: 1, borderColor: "rgba(134,200,157,0.34)",
-    alignItems: "center", justifyContent: "center",
-  },
-  checkText: { ...typography.body.bodyMedium, fontSize: 15, color: colors.textSoft, flex: 1 },
+  benefitText: { flex: 1, fontFamily: fonts.regular, fontSize: 16, lineHeight: 22.5, color: colors.text },
+  gap: { flexGrow: 1, minHeight: 24 },
+  plans: { gap: 10 },
   plan: {
-    flexDirection: "row", alignItems: "center", borderRadius: 20,
-    paddingHorizontal: 18, paddingVertical: 16, marginTop: 28,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 16,
+    borderRadius: radius.card,
   },
-  planSelected: {
-    backgroundColor: "rgba(167,139,250,0.09)", borderWidth: 1.5, borderColor: "rgba(167,139,250,0.34)",
-    shadowColor: "#A78BFA", shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.25,
-    shadowRadius: 24, elevation: 6,
+  // The border is 1.5 when selected and 1 when not: the padding makes up the
+  // half point, so the card does not change size when it is chosen.
+  planSelected: { backgroundColor: colors.brandTint, borderWidth: 1.5, borderColor: colors.brand },
+  planPlain: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 16.5 },
+  radioOn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  planFlat: { backgroundColor: colors.surfaceSoft, borderWidth: 1, borderColor: "rgba(255,255,255,0.09)" },
-  bestValue: {
-    position: "absolute", top: -10, right: 14, backgroundColor: colors.lavender,
-    borderRadius: radii.pill, paddingHorizontal: 9, paddingVertical: 3,
-    shadowColor: "#A78BFA", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10,
+  radioOff: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.inputEdge },
+  planTexts: { flex: 1, minWidth: 0 },
+  planNameRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  planName: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.text },
+  planNamePlain: { fontFamily: fonts.semibold },
+  planNote: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary, marginTop: 2 },
+  planPriceBox: { alignItems: "flex-end" },
+  planPrice: { fontFamily: fonts.bold, fontSize: 19, lineHeight: 25, color: colors.text },
+  planPeriod: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
+  cta: { marginTop: 16 },
+  failed: { marginBottom: 12 },
+  under: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19.5,
+    color: colors.textSecondary,
+    textAlign: "center",
+    marginTop: 10,
   },
-  bestValueText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, color: "#050509" },
-  planName: { ...typography.body.bodyBold, fontSize: 15, color: colors.text },
-  planPerk: { ...typography.body.bodySemibold, fontSize: 12.5, color: colors.lavenderText, marginTop: 3 },
-  planPrice: { ...typography.body.bodyBold, fontSize: 17, color: colors.text },
-  planPer: { ...typography.body.base, fontSize: 13, color: colors.textFaint },
-  planNote: { ...typography.body.caption, fontSize: 12, color: colors.textFaint, marginTop: 2 },
-  confirm: { alignItems: "center", gap: 8, marginTop: 30, paddingHorizontal: 16 },
-  confirmTitle: { fontFamily: typography.fonts.displaySemibold, fontSize: 22, color: colors.text },
-  confirmSub: { ...typography.body.base, fontSize: 14, color: colors.textMuted, textAlign: "center" },
-  footerLinks: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 14 },
-  footerText: { ...typography.body.caption, fontSize: 12, color: colors.textFaint },
-  footerSep: { color: colors.textDim, fontSize: 12 },
+  confirmTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
+  confirmBody: { fontFamily: fonts.regular, fontSize: 14.5, lineHeight: 21, color: colors.text, marginTop: 4 },
+  links: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 4, marginTop: 2 },
+  link: { paddingHorizontal: 10 },
 });

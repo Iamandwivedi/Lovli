@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Lovli — Design System v2 (LIGHT) — supersedes PR1's dark palette
 
 > **Direction change (Aman, this session).** Flip from the dark base to a **light, near-white

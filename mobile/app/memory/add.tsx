@@ -1,5 +1,4 @@
-// Add / Edit Memory — supports both create and edit through file routing.
-// app/memory/add.tsx (new), app/memory/[id].tsx (edit). Shared component handles both.
+// Add a person. The same form edits one, at memory/edit/[id].
 import React from "react";
 import { MemoryForm } from "@/src/screens/MemoryForm";
 

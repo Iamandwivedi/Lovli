@@ -1,126 +1,136 @@
-// Play-first onboarding (research §9): the sample chat runs through the REAL
-// loader and result screen with a cached result — no network, no sign-in.
-// Reachable before auth (Welcome) and from the Reply home empty state.
+// The example flow: "Try an example" on Reply home. The sample chat runs
+// through the same Writing and Your replies layouts as a real one, with a
+// cached result: no network, no allowance used, nothing saved. It also
+// opens before sign in, from a link.
 import React, { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Screen } from "@/src/components/Screen";
-import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { ChatPreview } from "@/src/components/reply/ChatPreview";
-import { InsightCard } from "@/src/components/reply/InsightCard";
-import { ReplyCard, REPLY_LABEL_FALLBACK } from "@/src/components/reply/ReplyCard";
-import { StagedLoader, STAGE_MS, buildGenerationStages } from "@/src/components/reply/StagedLoader";
+import { Badge } from "@/src/components/Badge";
+import { Button } from "@/src/components/Button";
+import { Screen, useSidePadding } from "@/src/components/Screen";
+import { TitleBar } from "@/src/components/TitleBar";
+import { RepliesView } from "@/src/components/reply/RepliesView";
+import { WritingView } from "@/src/components/reply/WritingView";
 import { SAMPLE_MESSAGES, SAMPLE_PERSON, SAMPLE_RESULT } from "@/src/constants/sample-result";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors, space, typography } from "@/src/theme";
+import { useToast } from "@/src/context/ToastContext";
 import { track } from "@/src/lib/analytics";
+import { haptic } from "@/src/lib/haptics";
+import {
+  STAGE_MS,
+  buildGenerationStages,
+  replyContextLine,
+  replyingToQuote,
+  safeInsight,
+} from "@/src/utils/reply-logic";
+import { colors, fonts } from "@/src/theme";
 
 const STAGES = buildGenerationStages(SAMPLE_PERSON);
 
+// The sample chat as pasted blocks, so the context line is built the same way
+// as for a real chat.
+const SAMPLE_QUOTE = replyingToQuote(
+  SAMPLE_MESSAGES.map((m) => ({ text: m.text, speaker: m.side })),
+);
+
 export default function SampleScreen() {
   const router = useRouter();
+  const toast = useToast();
   const { isAuthed } = useAuth();
-  const [phase, setPhase] = useState<"generating" | "results">("generating");
+  const side = useSidePadding();
+  const [phase, setPhase] = useState<"writing" | "replies">("writing");
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
     track("sample_flow_viewed");
   }, []);
 
-  // Same cadence as a real generation; the cached result lands after the
-  // fourth stage has been readable for a beat.
+  // The same pace as a real request. The cached result lands once the last
+  // status has been readable for a moment.
   useEffect(() => {
-    if (phase !== "generating") return;
+    if (phase !== "writing") return;
     const tick = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), STAGE_MS);
-    const done = setTimeout(() => setPhase("results"), STAGE_MS * STAGES.length + 300);
+    const done = setTimeout(() => setPhase("replies"), STAGE_MS * STAGES.length + 300);
     return () => {
       clearInterval(tick);
       clearTimeout(done);
     };
   }, [phase]);
 
-  const insight = SAMPLE_RESULT.insight!;
-  const finish = () => (isAuthed ? router.back() : router.push("/login"));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const finish = () => (isAuthed ? leave() : router.push("/login"));
+
+  const onCopy = async (text: string) => {
+    try {
+      await Clipboard.setStringAsync(text);
+      haptic.success();
+      toast.success("Copied. Go send it.");
+    } catch {
+      toast.error("Could not copy.");
+    }
+  };
 
   return (
-    <Screen scroll={false} testID="sample-page">
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backBtn}
-          testID="sample-back"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={styles.title}>{phase === "generating" ? "A sample chat" : "Three ways to say it"}</Text>
-        <View style={styles.samplePill}>
-          <Text style={styles.samplePillText}>SAMPLE</Text>
-        </View>
-      </View>
-
-      {phase === "generating" ? (
-        <StagedLoader activeIndex={stage} stages={STAGES} />
-      ) : (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: space.l, paddingBottom: 24 }}
-          showsVerticalScrollIndicator={false}
-        >
-          <ChatPreview messages={SAMPLE_MESSAGES} />
-          <InsightCard insight={insight} />
-          {SAMPLE_RESULT.replies.map((reply, i) => (
-            <ReplyCard
-              key={i}
-              text={reply}
-              label={SAMPLE_RESULT.reply_labels?.[i] || REPLY_LABEL_FALLBACK[i]}
-              index={i}
-              emphasized={i === 1}
-              onCopy={(t) => Clipboard.setStringAsync(t).catch(() => {})}
-            />
-          ))}
-          <Text style={styles.honesty}>
-            {"That's a sample. Yours will be about your chat. And I might be wrong, you know them better."}
-          </Text>
-          <PrimaryButton
-            label={isAuthed ? "Now read mine" : "Let's go, read my chat"}
-            onPress={finish}
-            testID="sample-cta"
+    <Screen scroll={false} padding="none" contentStyle={styles.screen} testID="sample-page">
+      {phase === "writing" ? (
+        <>
+          <TitleBar
+            title="Writing your replies"
+            showBack={false}
+            rightLink={{ label: "Cancel", onPress: leave, testID: "sample-back" }}
           />
-        </ScrollView>
+          <View style={[styles.flex, { paddingHorizontal: side }]}>
+            <WritingView status={STAGES[stage]} forLine={replyContextLine({ personName: SAMPLE_PERSON })} />
+          </View>
+        </>
+      ) : (
+        <>
+          <TitleBar title="Your replies" onBack={leave} backTestID="sample-back" />
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={[styles.body, { paddingHorizontal: side }]}
+            showsVerticalScrollIndicator={false}
+          >
+            <RepliesView
+              setId={SAMPLE_RESULT.generation_id}
+              replies={SAMPLE_RESULT.replies}
+              labels={SAMPLE_RESULT.reply_labels}
+              insight={safeInsight(SAMPLE_RESULT.insight)}
+              header={<Badge label="Example chat" style={styles.badge} />}
+              contextLine={replyContextLine({ personName: SAMPLE_PERSON, quote: SAMPLE_QUOTE })}
+              onCopy={onCopy}
+              footer={
+                <View style={styles.footer}>
+                  <Text style={styles.honesty}>
+                    {"That's a sample. Yours will be about your chat. And I might be wrong, you know them better."}
+                  </Text>
+                  <Button
+                    label={isAuthed ? "Now read mine" : "Let's go, read my chat"}
+                    onPress={finish}
+                    testID="sample-cta"
+                  />
+                </View>
+              }
+            />
+          </ScrollView>
+        </>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: space.s },
-  backBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -11 },
-  title: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 20,
-    letterSpacing: 0,
-    color: colors.text,
-    flex: 1,
-  },
-  samplePill: {
-    backgroundColor: "rgba(217,169,110,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(217,169,110,0.32)",
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  samplePillText: { fontFamily: typography.fonts.bodyBold, fontSize: 10.5, letterSpacing: 1, color: colors.amber },
+  screen: { gap: 0, maxWidth: undefined },
+  flex: { flex: 1, width: "100%", maxWidth: 480, alignSelf: "center" },
+  body: { paddingBottom: 24 },
+  badge: { alignSelf: "flex-start", marginBottom: 10 },
+  footer: { marginTop: 20, gap: 16 },
   honesty: {
-    ...typography.body.caption,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: colors.textFaint,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19.5,
+    color: colors.textSecondary,
     textAlign: "center",
     paddingHorizontal: 12,
   },

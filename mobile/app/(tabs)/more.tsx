@@ -1,249 +1,104 @@
-// More · Tools — V3 dark glass. 9 tools in 3 labeled sections.
-// Ask Lovli is NOT in the grid (it's a tab). Decode + Read the signals use
-// /decode; everything else routes to the shared /feature/[id] screen (PR4b —
-// zero placeholders remain).
-import React, { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+// More tools (spec 5.9). The tab keeps its route name, `more`.
+//
+// The heading, then a grid of six tools: two columns, one below 340 wide.
+// Each card opens the shared tool screen. Ask Lovli is a tab, not a card.
+//
+// Gone with the redesign (section 8): the section labels, the Recent strip,
+// the Premium row, and the separate cards for Read the signals, The other
+// side, Fair verdict and Breakup clarity.
+import React from "react";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useRouter } from "expo-router";
+import { Icon } from "@/src/components/Icon";
 import { Screen } from "@/src/components/Screen";
-import { AppHeader } from "@/src/components/AppHeader";
-import { useAuth } from "@/src/context/AuthContext";
-import { RecentResult, listRecentResults } from "@/src/api/endpoints";
-import { FEATURE_CONFIG } from "@/src/constants/feature-config";
-import { colors, radii, space, typography } from "@/src/theme";
+import { useFocusRing } from "@/src/components/focus";
+import { TOOLS, TOOL_ORDER, ToolConfig, toolHref } from "@/src/constants/tools";
+import { colors, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
-type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
-type Tool = {
-  id: string;
-  title: string;
-  sub: string;
-  icon: IoniconName;
-  rose?: boolean;
-  decode?: boolean;
-  /** PR4: routes to /feature/[featureId] when set */
-  featureId?: string;
-};
-
-const SECTIONS: { label: string; tools: Tool[] }[] = [
-  {
-    label: "MAKE SENSE OF IT",
-    tools: [
-      { id: "decode", title: "Decode the situation", sub: "What's really going on?", icon: "search-outline", decode: true },
-      { id: "signals", title: "Read the signals", sub: "Into you, or not?", icon: "bar-chart-outline", decode: true },
-      { id: "other_side", title: "The other side", sub: "How they might see it.", icon: "time-outline", featureId: "the_other_side" },
-    ],
-  },
-  {
-    label: "MAKE A MOVE",
-    tools: [
-      { id: "glow_reply", title: "Glow up my reply", sub: "Make my draft land better.", icon: "trending-up-outline", featureId: "glow_up_reply" },
-      { id: "what_to_do", title: "What should I do?", sub: "Your next move, mapped.", icon: "compass-outline", featureId: "what_should_i_do" },
-    ],
-  },
-  {
-    label: "WORK IT OUT",
-    tools: [
-      { id: "settle_fight", title: "Settle the fight", sub: "Say it without the sting.", icon: "pencil-outline", featureId: "settle_the_fight" },
-      { id: "red_flag", title: "Red flag check", sub: "Spot it early.", icon: "flag-outline", rose: true, featureId: "red_flag_check" },
-      { id: "fair_verdict", title: "Fair verdict", sub: "Who's right? Honestly.", icon: "scale-outline", featureId: "fair_verdict" },
-      { id: "breakup", title: "Breakup clarity", sub: "Closure, not spiralling.", icon: "heart-dislike-outline", featureId: "breakup_clarity" },
-    ],
-  },
-];
-
-// Tool display name + relative time for the RECENT strip.
-const toolTitle = (featureId: string) =>
-  featureId === "decode" ? "Decode the situation" : FEATURE_CONFIG[featureId]?.title || "Lovli tool";
-
-const relTime = (iso: string) => {
-  const s = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+const ToolCard: React.FC<{ tool: ToolConfig; onPress: () => void }> = ({ tool, onPress }) => {
+  const { focusProps, ringStyle } = useFocusRing();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${tool.title}. ${tool.line}`}
+      testID={`more-card-${tool.cardId}`}
+      {...focusProps}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed, ringStyle]}
+    >
+      <View style={styles.tile}>
+        <Icon name={tool.icon} size={20} color={colors.brand} />
+      </View>
+      <View>
+        <Text style={styles.title}>{tool.title}</Text>
+        <Text style={styles.line}>{tool.line}</Text>
+      </View>
+    </Pressable>
+  );
 };
 
 export default function MoreScreen() {
   const router = useRouter();
-  const { user } = useAuth();
-  const [recent, setRecent] = useState<RecentResult[]>([]);
+  const { width } = useWindowDimensions();
+  const columns = width < layout.narrowWidth ? 1 : 2;
 
-  // Refetch on focus so deletions ("Delete my memories") reflect immediately.
-  useFocusEffect(
-    useCallback(() => {
-      listRecentResults(5).then(setRecent).catch(() => {});
-    }, []),
-  );
-
-  const onTool = (t: Tool) => {
-    if (t.decode) {
-      router.push("/decode");
-      return;
-    }
-    if (t.featureId) {
-      router.push(`/feature/${t.featureId}`);
-    }
-  };
-
-  // Re-open a stored result read-only — zero generation cost.
-  const openRecent = (r: RecentResult) => {
-    if (r.feature_id === "decode") {
-      router.push({ pathname: "/decode", params: { gen: r.generation_id } });
-    } else {
-      router.push({ pathname: "/feature/[id]", params: { id: r.feature_id, gen: r.generation_id } });
-    }
-  };
+  // Rows of cards, so the two cards in a row are always the same height.
+  const rows: ToolConfig[][] = [];
+  TOOL_ORDER.forEach((id, i) => {
+    if (i % columns === 0) rows.push([]);
+    rows[rows.length - 1].push(TOOLS[id]);
+  });
 
   return (
-    <Screen testID="more-page" bottomTabSpacing>
-      <AppHeader />
-      <View style={{ marginTop: space.s }}>
-        <Text style={styles.h1} testID="more-heading">More</Text>
-        <Text style={styles.sub}>For when you need more than a reply.</Text>
+    <Screen testID="more-page" bottomTabSpacing contentStyle={styles.content}>
+      <View style={styles.header}>
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header" testID="more-heading">
+          More tools
+        </Text>
+        <Text style={styles.subline}>For when you need more than a reply.</Text>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 96 }}
-      >
-        {SECTIONS.map((section) => (
-          <View key={section.label} style={{ marginTop: space.l }}>
-            <Text style={styles.sectionLabel}>{section.label}</Text>
-            <View style={styles.grid}>
-              {section.tools.map((t) => (
-                <Pressable
-                  key={t.id}
-                  onPress={() => onTool(t)}
-                  testID={`more-card-${t.id}`}
-                  style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-                >
-                  <View style={[styles.iconTile, t.rose && styles.iconTileRose]}>
-                    <Ionicons
-                      name={t.icon}
-                      size={17}
-                      color={t.rose ? colors.redFlag : colors.lavender}
-                    />
-                  </View>
-                  <Text style={styles.cardTitle} numberOfLines={1}>{t.title}</Text>
-                  <Text style={styles.cardSub} numberOfLines={2}>{t.sub}</Text>
-                </Pressable>
-              ))}
-            </View>
+      <View style={styles.grid} testID="more-grid">
+        {rows.map((row, r) => (
+          <View key={r} style={styles.row}>
+            {row.map((tool) => (
+              <ToolCard key={tool.id} tool={tool} onPress={() => router.push(toolHref(tool.id))} />
+            ))}
           </View>
         ))}
-
-        {recent.length > 0 ? (
-          <View style={{ marginTop: space.l }}>
-            <Text style={styles.sectionLabel}>RECENT</Text>
-            <View style={styles.recentCard}>
-              {recent.map((r, i) => (
-                <React.Fragment key={r.generation_id}>
-                  {i > 0 ? <View style={styles.recentDivider} /> : null}
-                  <Pressable
-                    onPress={() => openRecent(r)}
-                    style={({ pressed }) => [styles.recentRow, pressed && { opacity: 0.8 }]}
-                    testID={`recent-result-${r.generation_id}`}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.recentTool} numberOfLines={1}>{toolTitle(r.feature_id)}</Text>
-                      <Text style={styles.recentVerdict} numberOfLines={1}>{r.verdict}</Text>
-                    </View>
-                    <Text style={styles.recentTime}>{relTime(r.created_at)}</Text>
-                  </Pressable>
-                </React.Fragment>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {user?.plan !== "pro" ? (
-          <Pressable
-            onPress={() => router.push({ pathname: "/paywall", params: { source: "more" } })}
-            testID="more-pro-row"
-            style={({ pressed }) => [styles.upsellRow, pressed && { opacity: 0.85 }]}
-          >
-          <View style={{ flex: 1 }}>
-            <Text style={styles.upsellTitle}>Get Lovli Premium</Text>
-            <Text style={styles.upsellSub}>Unlimited replies · deeper decoding · Ask Lovli anytime</Text>
-          </View>
-          <Text style={styles.upsellChevron}>›</Text>
-          </Pressable>
-        ) : null}
-      </ScrollView>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  h1: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 26,
-    letterSpacing: 0,
-    color: colors.text,
-  },
-  sub: { ...typography.body.base, fontSize: 13.5, color: colors.textMuted, marginTop: 6 },
-  sectionLabel: {
-    fontFamily: typography.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    color: colors.textFaint,
-    marginBottom: 10,
-  },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  // The Screen's own 16 gap is off: this screen sets every distance itself.
+  content: { gap: 0 },
+  header: { paddingTop: 4 },
+  h1: { ...textStyles.h1, color: colors.text },
+  subline: { ...textStyles.bodySmall, color: colors.textSecondary, marginTop: 2 },
+  grid: { marginTop: 20, gap: 12 },
+  row: { flexDirection: "row", gap: 12 },
   card: {
-    width: "48%",
-    flexGrow: 1,
-    backgroundColor: colors.surfaceSoft,
-    borderColor: "rgba(255,255,255,0.09)",
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 12,
-    maxWidth: "48.5%",
-  },
-  cardPressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
-  iconTile: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: "rgba(167,139,250,0.12)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
-  iconTileRose: { backgroundColor: colors.roseTint },
-  cardTitle: { ...typography.body.bodySemibold, color: colors.text, fontSize: 13.5 },
-  cardSub: { ...typography.body.caption, color: colors.textFaint, fontSize: 11.5, marginTop: 3 },
-  upsellRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.violetTint,
-    borderColor: colors.violetTintBorder,
-    borderWidth: 1,
-    borderRadius: radii.card,
-    paddingHorizontal: space.l,
-    paddingVertical: space.l,
-    marginTop: space.xl,
-  },
-  upsellTitle: { ...typography.body.bodySemibold, color: colors.text, fontSize: 15 },
-  upsellSub: { ...typography.body.caption, color: colors.textMuted, marginTop: 4 },
-  upsellChevron: { color: colors.lavenderSoft, fontSize: 22, paddingHorizontal: 6 },
-  recentCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 132,
+    padding: 16,
+    gap: 10,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.hairline,
-    borderRadius: 18,
-    paddingHorizontal: 15,
+    borderColor: colors.border,
   },
-  recentRow: {
-    flexDirection: "row",
+  cardPressed: { opacity: 0.6 },
+  tile: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.small,
+    backgroundColor: colors.brandTint,
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
+    justifyContent: "center",
   },
-  recentDivider: { height: 1, backgroundColor: colors.divider },
-  recentTool: { ...typography.body.bodySemibold, fontSize: 13, color: colors.text },
-  recentVerdict: { ...typography.body.caption, fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  recentTime: { ...typography.body.caption, fontSize: 11.5, color: colors.textFaint },
+  title: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21, color: colors.text },
+  line: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary, marginTop: 3 },
 });

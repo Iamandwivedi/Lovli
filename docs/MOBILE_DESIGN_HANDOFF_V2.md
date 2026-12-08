@@ -1,3 +1,5 @@
+> Superseded by [CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md](CLAUDE_CODE_PROMPT_IVORY_COBALT_2026-12-06.md), the "Ivory & Cobalt" redesign of 2026-12-06. Kept for history only.
+
 # Lovli Mobile — Design Handoff v2 ("Calm Conversation Studio")
 
 Source of truth: `design/lovli-mobile-design-board-v2.html` (open in a browser — the motion previews are live; import to Figma via html.to.design).

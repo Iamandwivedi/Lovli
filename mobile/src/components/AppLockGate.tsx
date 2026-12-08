@@ -3,12 +3,13 @@
 // deliberately NOT a lock trigger — the biometric prompt itself makes the app
 // inactive on iOS and would loop.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, AppStateStatus, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { LovliLogo } from "@/src/components/LovliLogo";
+import { AppState, AppStateStatus, Platform, StyleSheet, Text, View } from "react-native";
+import { PrimaryButton } from "@/src/components/PrimaryButton";
+import { Wordmark } from "@/src/components/Wordmark";
 import { storage } from "@/src/utils/storage";
 import { PREFS_KEY } from "@/src/config/storage-keys";
 import { shouldLock, LockTransition } from "@/src/utils/lock-logic";
-import { colors, radii, typography } from "@/src/theme";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 export type { LockTransition } from "@/src/utils/lock-logic";
 
@@ -71,12 +72,15 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
       {children}
       {locked ? (
         <View style={styles.overlay} testID="app-lock-overlay">
-          <LovliLogo size={32} />
-          <Text style={styles.title}>Lovli is locked</Text>
-          <Text style={styles.sub}>Your chats stay yours.</Text>
-          <Pressable onPress={unlock} style={styles.cta} testID="app-lock-unlock">
-            <Text style={styles.ctaText}>{authing ? "Unlocking…" : "Unlock"}</Text>
-          </Pressable>
+          <Wordmark size={38} />
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.title}>Lovli is locked</Text>
+          <PrimaryButton
+            label={authing ? "Unlocking…" : "Unlock"}
+            onPress={unlock}
+            size="small"
+            style={styles.cta}
+            testID="app-lock-unlock"
+          />
         </View>
       ) : null}
     </View>
@@ -92,14 +96,6 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 999,
   },
-  title: { fontFamily: typography.fonts.displaySemibold, fontSize: 22, color: colors.text, marginTop: 8 },
-  sub: { ...typography.body.base, fontSize: 13.5, color: colors.textMuted },
-  cta: {
-    marginTop: 18,
-    backgroundColor: colors.ctaBg,
-    borderRadius: radii.pill,
-    paddingHorizontal: 34,
-    paddingVertical: 13,
-  },
-  ctaText: { ...typography.body.bodyBold, fontSize: 15, color: colors.ctaText },
+  title: { ...textStyles.h2, color: colors.text, marginTop: 8 },
+  cta: { marginTop: 18, minWidth: 160 },
 });

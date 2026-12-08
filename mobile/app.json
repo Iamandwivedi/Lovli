@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lovli",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "in.lovli.app",
@@ -21,7 +21,7 @@
       "package": "in.lovli.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#050509"
+        "backgroundColor": "#1746D1"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
@@ -51,7 +51,7 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#050509"
+          "backgroundColor": "#F7F5EF"
         }
       ],
       "expo-font",

@@ -1,69 +1,73 @@
-// Top header — Lovli wordmark, amber credits chip, profile avatar.
+// Tab screen header (Reply home only). Height 52: the wordmark at 26 on the
+// left. On the right, 6 apart: the allowance chip (height 32, pill, white,
+// hairline border, 13 / 600 secondary text) and the profile avatar (34 circle
+// in brand tint inside a 44 hit area, opens Settings).
 import React from "react";
-import { Pressable, StyleSheet, View, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
-import { LovliLogo } from "@/src/components/LovliLogo";
+import { Avatar } from "@/src/components/Avatar";
+import { Wordmark } from "@/src/components/Wordmark";
+import { useFocusRing } from "@/src/components/focus";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors, radii, space, typography } from "@/src/theme";
+import { colors, fonts, radius, textScaleCap } from "@/src/theme";
 
 type Props = {
   showSettings?: boolean;
   rightElement?: React.ReactNode;
-  /** Optional credits indicator e.g. "3 free left" — shown next to the avatar. */
+  /** The allowance chip, for example "10 left today". `tone` is unused now. */
   credits?: { text: string; tone?: "default" | "pro" };
+  /** Makes the allowance chip a button. It opens Premium. */
+  onCreditsPress?: () => void;
 };
 
-function initialOf(name?: string | null, email?: string | null): string {
-  const seed = (name || email || "Y").trim();
-  return seed.charAt(0).toUpperCase();
-}
-
-export const AppHeader: React.FC<Props> = ({ showSettings = true, rightElement, credits }) => {
+export const AppHeader: React.FC<Props> = ({
+  showSettings = true,
+  rightElement,
+  credits,
+  onCreditsPress,
+}) => {
   const router = useRouter();
   const { user } = useAuth();
-  const initial = initialOf(user?.name, user?.email);
+  const chipFocus = useFocusRing();
+  const avatarFocus = useFocusRing();
   return (
     <View style={styles.row} testID="app-header">
-      <LovliLogo size={32} showName={false} />
+      <Wordmark size={26} />
       <View style={styles.right}>
         {credits ? (
-          <View
-            style={[
-              styles.creditsChip,
-              credits.tone === "pro" && styles.creditsChipPro,
-            ]}
-          >
-            <Text
-              style={[
-                styles.creditsText,
-                credits.tone === "pro" && styles.creditsTextPro,
-              ]}
-              numberOfLines={1}
+          onCreditsPress ? (
+            <Pressable
+              onPress={onCreditsPress}
+              accessibilityRole="button"
+              accessibilityLabel={credits.text}
+              hitSlop={6}
+              testID="allowance-chip"
+              {...chipFocus.focusProps}
+              style={({ pressed }) => [styles.chip, pressed && styles.chipPressed, chipFocus.ringStyle]}
             >
-              {credits.text}
-            </Text>
-          </View>
+              <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.chipText} numberOfLines={1}>
+                {credits.text}
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={styles.chip} testID="allowance-chip">
+              <Text maxFontSizeMultiplier={textScaleCap.control} style={styles.chipText} numberOfLines={1}>
+                {credits.text}
+              </Text>
+            </View>
+          )
         ) : null}
         {rightElement}
         {showSettings ? (
           <Pressable
             onPress={() => router.push("/settings")}
             testID="open-settings-button"
-            accessibilityLabel="Open settings"
-            style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Profile and settings"
+            {...avatarFocus.focusProps}
+            style={({ pressed }) => [styles.avatarHit, pressed && styles.avatarPressed, avatarFocus.ringStyle]}
           >
-            <LinearGradient
-              colors={[colors.gradientStart, colors.gradientEnd]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.avatar}
-            >
-              <Text style={styles.avatarText} allowFontScaling={false}>
-                {initial}
-              </Text>
-            </LinearGradient>
+            <Avatar name={user?.name || user?.email} size={34} self />
           </Pressable>
         ) : null}
       </View>
@@ -73,48 +77,33 @@ export const AppHeader: React.FC<Props> = ({ showSettings = true, rightElement, 
 
 const styles = StyleSheet.create({
   row: {
+    height: 52,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: space.s,
   },
-  right: { flexDirection: "row", alignItems: "center", gap: 8 },
-  avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
+  right: { flexDirection: "row", alignItems: "center", gap: 6 },
+  chip: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: {
-    ...typography.body.bodySemibold,
-    color: "#050509",
-    fontSize: 14,
-  },
-  creditsChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    flexDirection: "row",
+  chipPressed: { backgroundColor: colors.bg },
+  chipText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
+  // 44 hit area around the 34 avatar. The negative margin keeps the avatar's
+  // edge on the screen padding.
+  avatarHit: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(217,169,110,0.10)",
-    borderColor: "rgba(217,169,110,0.28)",
-    borderWidth: 1,
+    justifyContent: "center",
+    marginRight: -5,
   },
-  creditsChipPro: {
-    backgroundColor: colors.violetTint,
-    borderColor: "rgba(167,139,250,0.36)",
-  },
-  creditsText: {
-    fontFamily: typography.fonts.bodySemibold,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: colors.amber,
-  },
-  creditsTextPro: {
-    ...typography.body.bodySemibold,
-    color: colors.lavenderText,
-    fontSize: 11.5,
-  },
+  avatarPressed: { opacity: 0.7 },
 });

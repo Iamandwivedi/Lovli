@@ -1,9 +1,12 @@
-// "Continue with Google" plus its divider. Used on login and signup. Renders
-// nothing until GET /auth/google/config says Google is enabled and the bundle
-// carries a client ID, so a misconfigured build simply shows the email form.
+// "Continue with Google" and the "or use email" divider under it, for Create
+// your account and Log in. Renders nothing until GET /auth/google/config says Google
+// is enabled and the bundle carries a client ID, so a misconfigured build
+// simply shows the email form with no stray divider.
+//
+// The button shows its label only for now. Google's official logo file goes
+// in when Aman adds it.
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { isAxiosError } from "axios";
 import { SecondaryButton } from "@/src/components/SecondaryButton";
@@ -12,15 +15,13 @@ import { useToast } from "@/src/context/ToastContext";
 import { authGoogleConfig } from "@/src/api/endpoints";
 import { isGoogleConfigured, signInWithGoogle } from "@/src/auth/google";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
-import { colors, space } from "@/src/theme/colors";
+import { colors, fonts } from "@/src/theme";
 
 type Props = {
   testID: string;
-  /** Where the divider sits relative to the button. Login puts the email form first. */
-  dividerPosition?: "above" | "below";
 };
 
-export const GoogleSignIn: React.FC<Props> = ({ testID, dividerPosition = "above" }) => {
+export const GoogleSignIn: React.FC<Props> = ({ testID }) => {
   const router = useRouter();
   const { loginWithGoogle } = useAuth();
   const toast = useToast();
@@ -63,40 +64,26 @@ export const GoogleSignIn: React.FC<Props> = ({ testID, dividerPosition = "above
     }
   };
 
-  const divider = (
-    <View style={styles.divider}>
-      <View style={styles.dividerLine} />
-      <Text style={styles.dividerText}>OR</Text>
-      <View style={styles.dividerLine} />
-    </View>
-  );
-
   return (
     <View>
-      {dividerPosition === "above" ? divider : null}
       <SecondaryButton
-        label={loading ? "Signing in…" : "Continue with Google"}
+        label="Continue with Google"
         onPress={onPress}
         loading={loading}
-        iconLeft={<Ionicons name="logo-google" size={16} color={colors.textSoft} />}
+        size="large"
         testID={testID}
       />
-      {dividerPosition === "below" ? divider : null}
+      <View style={styles.divider}>
+        <View style={styles.line} />
+        <Text style={styles.dividerText}>or use email</Text>
+        <View style={styles.line} />
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  divider: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.m,
-    marginVertical: space.l,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: {
-    color: colors.textMuted,
-    fontSize: 11,
-    letterSpacing: 1.6,
-  },
+  divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },
+  line: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
 });

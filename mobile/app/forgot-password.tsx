@@ -2,21 +2,21 @@
 // requests a 6 digit code. Step 2 takes the code plus a new password and signs
 // the user in through the same session path as every other sign in.
 import React, { useCallback, useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { isAxiosError } from "axios";
-import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Screen } from "@/src/components/Screen";
-import { LovliLogo } from "@/src/components/LovliLogo";
 import { Input } from "@/src/components/Input";
+import { LinkButton } from "@/src/components/LinkButton";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { GlassCard } from "@/src/components/GlassCard";
+import { Screen, useSidePadding } from "@/src/components/Screen";
+import { TitleBar } from "@/src/components/TitleBar";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
 import { requestPasswordReset } from "@/src/api/endpoints";
+import { authDraft } from "@/src/lib/auth-draft";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
-import { colors, space, typography } from "@/src/theme";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 const RESEND_SECONDS = 60;
 const CODE_LENGTH = 6;
@@ -26,12 +26,15 @@ type Step = "email" | "code";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  // The sign in screen hands the email over through authDraft. The param is
+  // still read so an older link to this screen keeps working.
   const params = useLocalSearchParams<{ email?: string }>();
   const { completePasswordReset } = useAuth();
   const toast = useToast();
+  const side = useSidePadding("brand");
 
   const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState(params.email ?? "");
+  const [email, setEmail] = useState(params.email ?? authDraft.get());
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -92,6 +95,7 @@ export default function ForgotPasswordScreen() {
     try {
       setSubmitting(true);
       const user = await completePasswordReset(email, code, password);
+      authDraft.clear();
       toast.success("Done. You are signed in.");
       routeAfterAuth(user, router);
     } catch (err) {
@@ -107,33 +111,22 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <Screen testID="forgot-password-page">
-      <View style={styles.topRow}>
-        <Pressable
-          onPress={goBack}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back to sign in"
-          testID="forgot-back"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <LovliLogo size={32} />
-        <View style={styles.topSpacer} />
-      </View>
-
-      <GlassCard padded testID="forgot-card">
+    <Screen padding="none" contentStyle={styles.content} testID="forgot-password-page">
+      <TitleBar onBack={goBack} backTestID="forgot-back" />
+      <View style={[styles.body, { paddingHorizontal: side }]}>
         {step === "email" ? (
           <>
-            <Text style={styles.h1}>Reset your password</Text>
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
+              Reset your password
+            </Text>
             <Text style={styles.sub}>
               Tell me the email you signed up with and I will send you a 6 digit code.
             </Text>
 
-            <View style={styles.form}>
+            <View style={styles.fields}>
               <Input
                 label="Email"
-                placeholder="you@email.com"
+                placeholder="you@example.com"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -145,13 +138,14 @@ export default function ForgotPasswordScreen() {
                 returnKeyType="send"
                 inputTestID="forgot-email-input"
               />
-              <PrimaryButton
-                label={sending ? "Sending…" : "Send code"}
-                onPress={sendCode}
-                loading={sending}
-                testID="forgot-send-button"
-              />
             </View>
+            <PrimaryButton
+              label="Send code"
+              onPress={sendCode}
+              loading={sending}
+              style={styles.cta}
+              testID="forgot-send-button"
+            />
 
             <Text style={styles.note}>
               Signed up with Google? Go back and tap Continue with Google.
@@ -159,27 +153,30 @@ export default function ForgotPasswordScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.h1}>Check your email</Text>
+            <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
+              Check your email
+            </Text>
             <Text style={styles.sub}>
               If that email has a Lovli account, a code is on its way to {email}. It works for
-              15 minutes.{" "}
+              15 minutes.
+            </Text>
+            <View style={styles.resendRow}>
               {cooldown > 0 ? (
                 <Text style={styles.resendWaiting} testID="forgot-resend-button">
                   Resend in {cooldown}s
                 </Text>
               ) : (
-                <Text
+                <LinkButton
+                  label="Resend code"
+                  onPress={sendCode}
+                  disabled={sending}
                   style={styles.resendLink}
-                  onPress={sending ? undefined : sendCode}
-                  accessibilityRole="button"
                   testID="forgot-resend-button"
-                >
-                  Resend code
-                </Text>
+                />
               )}
-            </Text>
+            </View>
 
-            <View style={styles.form}>
+            <View style={styles.fieldsAfterResend}>
               <Input
                 label="Code"
                 placeholder="000000"
@@ -194,7 +191,6 @@ export default function ForgotPasswordScreen() {
               />
               <Input
                 label="New password"
-                placeholder="••••••••"
                 secureTextEntry
                 autoCapitalize="none"
                 autoComplete="new-password"
@@ -206,7 +202,6 @@ export default function ForgotPasswordScreen() {
               />
               <Input
                 label="Confirm password"
-                placeholder="••••••••"
                 secureTextEntry
                 autoCapitalize="none"
                 autoComplete="new-password"
@@ -217,75 +212,52 @@ export default function ForgotPasswordScreen() {
                 returnKeyType="done"
                 inputTestID="forgot-confirm-input"
               />
-              <PrimaryButton
-                label={submitting ? "Saving…" : "Set new password"}
-                onPress={submit}
-                loading={submitting}
-                testID="forgot-submit-button"
-              />
             </View>
+            <PrimaryButton
+              label="Set new password"
+              onPress={submit}
+              loading={submitting}
+              style={styles.cta}
+              testID="forgot-submit-button"
+            />
 
-            <View style={styles.bottomRow}>
-              <Pressable onPress={changeEmail} hitSlop={8} testID="forgot-change-email-link">
-                <Text style={styles.link}>Use a different email</Text>
-              </Pressable>
+            <View style={styles.links}>
+              <LinkButton
+                label="Use a different email"
+                onPress={changeEmail}
+                testID="forgot-change-email-link"
+              />
             </View>
           </>
         )}
-      </GlassCard>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: space.m,
-    marginBottom: space.s,
-  },
-  topSpacer: { width: 22 },
-  h1: {
-    ...typography.display.h2,
-    color: colors.text,
-  },
-  sub: {
-    ...typography.body.base,
-    color: colors.textMuted,
-    marginTop: 6,
-  },
-  form: { gap: space.m, marginTop: space.l },
+  content: { flexGrow: 1, gap: 0 },
+  body: { flexGrow: 1, paddingBottom: 8 },
+  h1: { ...textStyles.h1, color: colors.text, marginTop: 8 },
+  sub: { ...textStyles.bodySmall, color: colors.textSecondary, marginTop: 8 },
+  fields: { marginTop: 28, gap: 16 },
+  fieldsAfterResend: { marginTop: 12, gap: 16 },
+  cta: { marginTop: 16 },
   codeInput: {
-    ...typography.body.bodySemibold,
+    fontFamily: fonts.semibold,
     fontSize: 22,
-    lineHeight: 28,
     letterSpacing: 8,
     textAlign: "center",
   },
   note: {
-    ...typography.body.small,
-    color: colors.textMuted,
-    marginTop: space.l,
+    ...textStyles.secondarySmall,
+    color: colors.textSecondary,
+    marginTop: 20,
     textAlign: "center",
   },
-  resendWaiting: {
-    ...typography.body.base,
-    color: colors.textFaint,
-  },
-  resendLink: {
-    ...typography.body.base,
-    color: colors.text,
-    textDecorationLine: "underline",
-  },
-  bottomRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: space.l,
-  },
-  link: {
-    ...typography.body.base,
-    color: colors.text,
-    textDecorationLine: "underline",
-  },
+  resendRow: { minHeight: 44, justifyContent: "center", alignItems: "flex-start", marginTop: 4 },
+  resendWaiting: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSecondary },
+  // Pull the 6 point link padding back so the text lines up with the copy.
+  resendLink: { marginLeft: -6 },
+  links: { marginTop: 8, alignItems: "center" },
 });

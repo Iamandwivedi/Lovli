@@ -1,208 +1,209 @@
-// Memory · List — V3 dark glass.
-import React, { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+// Your people (spec 5.8). The tab keeps its route name, `memory`.
+//
+// Heading with "Add person", then one card per person: avatar, name, the
+// stage line, up to three small pills (the birthday, then saved likes and
+// dates), and when the phone knows it, "Last chat with Lovli". With nobody
+// saved, the empty state from 6.4.
+//
+// The list is the one the reply draft holds, so a person added or changed
+// here is the same person Reply home and Ask Lovli see.
+import React, { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import type { MemoryCard } from "@/src/api/endpoints";
+import { Avatar } from "@/src/components/Avatar";
+import { Banner } from "@/src/components/Banner";
+import { Button } from "@/src/components/Button";
+import { EmptyState } from "@/src/components/EmptyState";
+import { Icon } from "@/src/components/Icon";
 import { Screen } from "@/src/components/Screen";
-import { AppHeader } from "@/src/components/AppHeader";
-import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { MemoryCard, listMemoryCards } from "@/src/api/endpoints";
-import { colors, radii, space, typography } from "@/src/theme";
+import { useFocusRing } from "@/src/components/focus";
+import { useReplyDraft } from "@/src/context/ReplyDraftContext";
+import { useOnline } from "@/src/hooks/useOnline";
+import { lastChatLine, personPills } from "@/src/utils/people-logic";
+import { sortByRecent, stageLine } from "@/src/utils/reply-logic";
+import { colors, fontFor, fonts, layout, radius, textScaleCap, textStyles } from "@/src/theme";
 
-// "Hinge · talking 3 weeks" — from new fields, falling back to legacy ones.
-export function personMeta(c: MemoryCard): string {
-  const stage = c.stage
-    ? `${c.stage.toLowerCase()}${c.stage_duration ? ` ${c.stage_duration}` : ""}`
-    : c.relationship_stage || c.current_situation || "";
-  return [c.platform, stage].filter(Boolean).join(" · ");
-}
-
-export default function MemoryScreen() {
-  const router = useRouter();
-  const [cards, setCards] = useState<MemoryCard[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const cards = (await listMemoryCards()) || [];
-      // Oldest person stays the primary (elevated) card — new adds go below.
-      cards.sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
-      setCards(cards);
-    } catch {
-      // silent
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
-
-  return (
-    <Screen testID="memory-page" bottomTabSpacing refreshing={refreshing} onRefresh={onRefresh}>
-      <AppHeader />
-
-      <View style={{ marginTop: space.s }}>
-        <Text style={styles.h1}>Memory</Text>
-        <Text style={styles.intro}>
-          I remember the little things, so you never fumble them.
-        </Text>
-        <Text style={styles.sub}>
-          {"Save a person and I'll keep track of what you tell me: names, dates, inside jokes."}
-        </Text>
-      </View>
-
-      <PrimaryButton
-        label="Add a memory"
-        onPress={() => router.push("/memory/add")}
-        testID="memory-add-button"
-      />
-
-      {cards.length > 0 ? (
-        <View>
-          <Text style={styles.sectionLabel}>YOUR PEOPLE</Text>
-          <View style={{ gap: 10 }}>
-            {cards.map((c, i) => (
-              <PersonCard
-                key={c.id}
-                card={c}
-                primary={i === 0}
-                onPress={() => router.push(`/memory/${c.id}`)}
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
-    </Screen>
-  );
-}
-
-const PersonCard: React.FC<{ card: MemoryCard; primary: boolean; onPress: () => void }> = ({
+const PersonCard: React.FC<{ card: MemoryCard; lastUsed?: string; onPress: () => void }> = ({
   card,
-  primary,
+  lastUsed,
   onPress,
 }) => {
-  const meta = personMeta(card);
-  const chips = (card.facts || []).filter((f) => f.kind !== "avoid").slice(0, 3);
+  const { focusProps, ringStyle } = useFocusRing();
+  const stage = stageLine(card);
+  const pills = personPills(card);
+  const lastChat = lastChatLine(lastUsed);
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[card.nickname, stage, ...pills.map((p) => p.text), lastChat].filter(Boolean).join(". ")}
       testID={`memory-card-${card.id}`}
-      style={({ pressed }) => [
-        styles.person,
-        primary ? styles.personPrimary : styles.personFlat,
-        pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
-      ]}
+      {...focusProps}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed, ringStyle]}
     >
-      <View style={styles.personRow}>
-        {primary ? (
-          <LinearGradient
-            colors={[colors.gradientStart, colors.gradientEnd]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.avatar}
-          >
-            <Text style={styles.avatarText}>{card.nickname.charAt(0).toUpperCase()}</Text>
-          </LinearGradient>
-        ) : (
-          <View style={[styles.avatar, styles.avatarTint]}>
-            <Text style={styles.avatarTintText}>{card.nickname.charAt(0).toUpperCase()}</Text>
-          </View>
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{card.nickname}</Text>
-          {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+      <View style={styles.cardRow}>
+        <Avatar name={card.nickname} id={card.id} size={48} />
+        <View style={styles.cardTexts}>
+          <Text style={[styles.name, { fontFamily: fontFor(card.nickname, "bold") }]} numberOfLines={1}>
+            {card.nickname}
+          </Text>
+          {stage ? (
+            <Text style={[styles.stage, { fontFamily: fontFor(stage) }]} numberOfLines={2}>
+              {stage}
+            </Text>
+          ) : null}
         </View>
-        <Text style={styles.chevron}>›</Text>
+        <Icon name="chevron-right" size={18} color={colors.textSecondary} />
       </View>
-      {primary && chips.length > 0 ? (
-        <View style={styles.chipsRow}>
-          {chips.map((f, i) => (
-            <View key={i} style={styles.factChip}>
-              <Text style={styles.factText} numberOfLines={1}>{f.text}</Text>
+      {pills.length > 0 ? (
+        <View style={styles.pills}>
+          {pills.map((pill, i) => (
+            <View key={`${pill.text}-${i}`} style={styles.pill}>
+              <Icon name={pill.icon} size={14} color={colors.textSecondary} />
+              <Text style={[styles.pillText, { fontFamily: fontFor(pill.text, "medium") }]} numberOfLines={1}>
+                {pill.text}
+              </Text>
             </View>
           ))}
         </View>
       ) : null}
+      {lastChat ? <Text style={styles.lastChat}>{lastChat}</Text> : null}
     </Pressable>
   );
 };
 
+export default function PeopleScreen() {
+  const router = useRouter();
+  const draft = useReplyDraft();
+  const { width } = useWindowDimensions();
+  const online = useOnline();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const { refresh } = draft;
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  };
+
+  const people = useMemo(() => sortByRecent(draft.people), [draft.people]);
+  const add = () => router.push("/memory/add");
+  // At 320 the heading and the button do not fit on one line.
+  const narrow = width < layout.narrowWidth;
+
+  const addButton = (
+    <Button
+      label="Add person"
+      variant="secondary"
+      size="compact"
+      iconLeft="plus"
+      onPress={add}
+      style={narrow ? styles.addNarrow : undefined}
+      testID="memory-add-button"
+    />
+  );
+
+  return (
+    <Screen
+      testID="memory-page"
+      bottomTabSpacing
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      contentStyle={styles.content}
+    >
+      <View style={styles.header}>
+        <View style={styles.headerTexts}>
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
+            Your people
+          </Text>
+          <Text style={styles.subline}>The little things that matter.</Text>
+        </View>
+        {people.length > 0 && !narrow ? addButton : null}
+      </View>
+      {people.length > 0 && narrow ? addButton : null}
+
+      {online ? null : (
+        <Banner
+          variant="caution"
+          title="You're offline"
+          body="I'll be ready when you're back."
+          style={styles.list}
+          testID="memory-offline-banner"
+        />
+      )}
+
+      {!draft.peopleReady ? null : people.length === 0 ? (
+        <EmptyState
+          icon="users"
+          title="No one here yet"
+          body="Add someone you're talking to and I'll remember the little things."
+          buttonLabel="Add person"
+          buttonIcon="plus"
+          onPress={add}
+          style={styles.list}
+          testID="memory-empty"
+        />
+      ) : (
+        <>
+          <View style={[styles.list, styles.cards]}>
+            {people.map((card) => (
+              <PersonCard
+                key={card.id}
+                card={card}
+                lastUsed={draft.lastUsed[card.id]}
+                onPress={() => router.push(`/memory/${card.id}`)}
+              />
+            ))}
+          </View>
+          <Text style={styles.footnote}>Private to your account. You choose what gets saved.</Text>
+        </>
+      )}
+    </Screen>
+  );
+}
+
 const styles = StyleSheet.create({
-  h1: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 32,
-    letterSpacing: 0,
-    color: colors.text,
+  // The Screen's own 16 gap is off: this screen sets every distance itself.
+  content: { gap: 0 },
+  header: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 4 },
+  headerTexts: { flex: 1 },
+  h1: { ...textStyles.h1, color: colors.text },
+  subline: { ...textStyles.bodySmall, color: colors.textSecondary, marginTop: 2 },
+  addNarrow: { alignSelf: "flex-start", marginTop: 12 },
+  list: { marginTop: 20 },
+  cards: { gap: 12 },
+  card: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.large,
+    padding: 16,
   },
-  intro: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: 0,
-    color: colors.text,
-    marginTop: 14,
-    maxWidth: 300,
-  },
-  sub: {
-    ...typography.body.base,
-    fontSize: 14.5,
-    color: colors.textMuted,
-    marginTop: 10,
-    maxWidth: 285,
-  },
-  sectionLabel: {
-    fontFamily: typography.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    color: colors.textFaint,
-    marginBottom: 10,
-  },
-  person: { borderRadius: 20, padding: 17, borderWidth: 1 },
-  personPrimary: {
-    backgroundColor: colors.glassFill,
-    borderColor: colors.glassStroke,
-    shadowColor: "#A78BFA",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 22,
-    elevation: 5,
-  },
-  personFlat: { backgroundColor: colors.surfaceSoft, borderColor: "rgba(255,255,255,0.09)" },
-  personRow: { flexDirection: "row", alignItems: "center", gap: 13 },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 999,
+  // The pills are ivory, so the press state fades the card instead of tinting it.
+  cardPressed: { opacity: 0.6 },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardTexts: { flex: 1, minWidth: 0 },
+  name: { ...textStyles.cardTitleLarge, color: colors.text },
+  stage: { ...textStyles.secondary, color: colors.textSecondary },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
+  pill: {
+    height: 30,
+    maxWidth: "100%",
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bg,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
   },
-  avatarText: { fontFamily: typography.fonts.bodyBold, fontSize: 17, color: "#050509" },
-  avatarTint: { backgroundColor: colors.violetTint },
-  avatarTintText: { fontFamily: typography.fonts.bodyBold, fontSize: 17, color: colors.lavenderText },
-  name: {
-    fontFamily: typography.fonts.displaySemibold,
-    fontSize: 18,
-    letterSpacing: 0,
-    color: colors.text,
-  },
-  meta: { ...typography.body.caption, fontSize: 12.5, color: colors.textFaint, marginTop: 3 },
-  chevron: { color: colors.textDim, fontSize: 22, paddingLeft: 4 },
-  chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
-  factChip: {
-    backgroundColor: colors.violetTint,
-    borderRadius: radii.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    maxWidth: 200,
-  },
-  factText: { ...typography.body.bodyMedium, fontSize: 12, color: colors.lavenderText },
+  pillText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.text },
+  lastChat: { ...textStyles.secondarySmall, color: colors.textSecondary, marginTop: 12 },
+  footnote: { ...textStyles.secondarySmall, color: colors.textSecondary, marginTop: 16 },
 });

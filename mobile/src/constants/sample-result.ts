@@ -1,7 +1,6 @@
-// Play-first onboarding (research §9): the sample chat runs through the real
-// loader and result screen with this cached result — no network, no sign-in.
-// It is the aha moment and must land inside the first session.
-// The conversation matches assets/images/sample-chat.png (Aanya).
+// The example behind "Try an example" on Reply home (app/sample.tsx). The
+// sample chat runs through the real Writing and Your replies layouts with
+// this cached result: no network, no sign in, nothing saved.
 import type { Replies } from "@/src/api/endpoints";
 import type { ParsedMessage } from "@/src/utils/chatParse";
 

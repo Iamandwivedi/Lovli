@@ -1,6 +1,7 @@
 // Auth context — holds session state, token persisted in expo-secure-store.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
+import { router } from "expo-router";
 import {
   Bootstrap,
   authGoogleToken,
@@ -20,20 +21,34 @@ import {
   ASK_THREAD_KEY,
   GOAL_KEY,
   LAST_INTENT_KEY,
+  NOTES_PREFS_KEY,
+  PENDING_GUESSES_KEY,
   PREFS_KEY,
+  REPLY_LOCAL_KEY,
+  FACT_SOURCES_KEY,
+  AI_CONSENT_KEY,
 } from "@/src/config/storage-keys";
 import { cancelAllNotifications, resyncNotificationsFromStorage } from "@/src/utils/notifications";
+import { askStore } from "@/src/lib/ask-conversations";
 import { hydrateFromCloud } from "@/src/lib/user-prefs";
+import { loadAiConsent, markAiConsentChecked, reconcileAiConsent, resetAiConsent } from "@/src/lib/ai-consent";
 import { revokeGoogleAccess, signOutGoogle } from "@/src/auth/google";
 import { identify, resetAnalytics, track } from "@/src/lib/analytics";
+import { LAUNCH_CHECK_TIMEOUT_MS, sessionCheckFailure } from "@/src/utils/session-logic";
 
-type Status = "checking" | "authed" | "unauthed";
+// "onHold": a token is stored, but the launch check could not reach the
+// server. Nobody is signed out for that: the splash screen waits and retries.
+type Status = "checking" | "authed" | "unauthed" | "onHold";
 
 type AuthContextValue = {
   user: User | null;
   status: Status;
   isAuthed: boolean;
   isChecking: boolean;
+  /** The launch check could not reach the server. The session is kept. */
+  isOnHold: boolean;
+  /** Run the launch check again, from the splash screen's holding state. */
+  retrySession: () => Promise<User | null>;
   /** Account state restored from the cloud at sign-in (null until it lands). */
   bootstrap: Bootstrap | null;
   login: (email: string, password: string) => Promise<User>;
@@ -67,6 +82,11 @@ const LOCAL_SESSION_KEYS = [
   PREFS_KEY,
   GOAL_KEY,
   LAST_INTENT_KEY,
+  NOTES_PREFS_KEY,
+  PENDING_GUESSES_KEY,
+  REPLY_LOCAL_KEY,
+  FACT_SOURCES_KEY,
+  AI_CONSENT_KEY,
 ];
 
 // How a session came to exist, for the signup and login analytics events.
@@ -103,8 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * Pull the account's cloud state and replay it onto the device.
    *
    * This is what makes a reinstall or a new phone look like the old one:
-   * preferences, the onboarding goal, and the Ask Lovli thread all live on the
-   * server keyed to the account. Best-effort — a failure here must never block
+   * preferences, the onboarding goal, and the latest Ask Lovli conversation
+   * all live on the server keyed to the account. Best-effort — a failure here must never block
    * sign-in, since the app still works from whatever is cached locally.
    */
   const hydrateFromAccount = useCallback(async (): Promise<Bootstrap | null> => {
@@ -113,20 +133,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setBootstrap(data);
       setUser(data.user);
       await hydrateFromCloud(data.preferences);
-      if (data.ask_thread?.length) {
-        // The chat screen stores {id, role, text}; the wire format carries only
-        // {role, text}, so mint the ids it uses as React keys.
-        const restored = data.ask_thread.map((turn, i) => ({
-          id: `restored-${i}-${turn.role}`,
-          role: turn.role,
-          text: turn.text,
-        }));
-        await storage.setItem(ASK_THREAD_KEY, JSON.stringify(restored)).catch(() => {});
-      }
+      // The answer to "may this be sent to Anthropic" follows the account too.
+      await reconcileAiConsent(data.preferences);
+      // The Ask Lovli thread in `data.ask_thread` is taken in by AskContext,
+      // which knows which conversations this phone already has.
       // Reminder schedules follow the restored preferences.
       resyncNotificationsFromStorage();
       return data;
     } catch {
+      // The account could not be asked. The phone's own copy stands for now.
+      markAiConsentChecked();
       return null;
     }
   }, []);
@@ -135,6 +151,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { access_token, user: u } = await authTestLogin();
       await setAuthToken(access_token);
+      // As a real sign in does, so the consent answer is known before routing.
+      await hydrateFromAccount();
       setUser(u);
       setStatus("authed");
       identify(u.id, u.plan);
@@ -143,21 +161,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Backend gate is off or unreachable — fall back to the normal login screen.
       return null;
     }
-  }, []);
+  }, [hydrateFromAccount]);
 
   const refreshMe = useCallback(async (): Promise<User | null> => {
-    try {
-      const token = await loadAuthToken();
-      if (!token) {
-        if (DEV_AUTO_LOGIN) {
-          const devUser = await tryDevAutoLogin();
-          if (devUser) return devUser;
-        }
-        setUser(null);
-        setStatus("unauthed");
-        return null;
+    const token = await loadAuthToken().catch(() => null);
+    if (!token) {
+      if (DEV_AUTO_LOGIN) {
+        const devUser = await tryDevAutoLogin();
+        if (devUser) return devUser;
       }
-      const me = await authMe();
+      setUser(null);
+      setStatus("unauthed");
+      return null;
+    }
+    // What this phone already knows about the consent answer, before routing.
+    await loadAiConsent();
+    try {
+      const me = await authMe(LAUNCH_CHECK_TIMEOUT_MS);
       setUser(me);
       setStatus("authed");
       // A restored session: identify again, but it is not a login. The plan is
@@ -166,25 +186,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       identify(me.id);
       hydrateFromAccount();
       return me;
-    } catch {
-      await setAuthToken(null);
-      setUser(null);
-      setStatus("unauthed");
+    } catch (err) {
+      if (sessionCheckFailure(err) === "refused") {
+        // Only a 401 ends the session. The forced sign out handler below has
+        // already cleared the phone. This makes sure of the token and state.
+        await setAuthToken(null);
+        setUser(null);
+        setStatus("unauthed");
+        return null;
+      }
+      // No connection, a timeout (10 seconds here) or a server error. The
+      // session may be fine, so the token stays and the splash screen holds.
+      setStatus("onHold");
       return null;
     }
-  }, [tryDevAutoLogin]);
+  }, [hydrateFromAccount, tryDevAutoLogin]);
+
+  const retrySession = useCallback(() => {
+    setStatus("checking");
+    return refreshMe();
+  }, [refreshMe]);
 
   useEffect(() => {
     refreshMe();
   }, [refreshMe]);
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      resetAnalytics();
-      setUser(null);
-      setStatus("unauthed");
-    });
-  }, []);
 
   /**
    * Everything that happens after the backend hands us a session, whichever
@@ -256,10 +281,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       else await signOutGoogle();
       // Personal local data must not leak across accounts (PR-V2-4 carry-in fix).
       for (const key of LOCAL_SESSION_KEYS) await storage.removeItem(key);
+      // Ask Lovli conversations have one key each, so the store clears them.
+      await askStore.clear();
       await cancelAllNotifications();
     } finally {
       // Later events on this device must not be tied to the old account.
       resetAnalytics();
+      // The next account to sign in here answers for itself.
+      resetAiConsent();
       setBootstrap(null);
       setUser(null);
       setStatus("unauthed");
@@ -268,6 +297,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // The cloud copies stay put: signing back in restores them.
   const logout = useCallback(() => clearLocalSession(), [clearLocalSession]);
+
+  // A forced sign out: the server no longer accepts this session (the token
+  // expired or was revoked, or the account is gone). The phone is cleared
+  // exactly as on logout, so the next account to sign in here never inherits
+  // the last one's preferences, notes switches, guesses or conversations.
+  // A 401 that carried no session (a refused sign in) clears nothing.
+  //
+  // When it happens while the app is in use, the app also leaves the signed in
+  // screens for the log in screen, as logout does. At launch the splash screen
+  // is still deciding where to go, so nothing is navigated from here.
+  const forcedSignOut = useRef(false);
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+  useEffect(() => {
+    setUnauthorizedHandler((hadSession) => {
+      if (!hadSession) {
+        resetAnalytics();
+        setUser(null);
+        setStatus("unauthed");
+        return;
+      }
+      if (forcedSignOut.current) return; // several requests can fail at once
+      forcedSignOut.current = true;
+      const wasSignedIn = statusRef.current === "authed";
+      clearLocalSession()
+        .catch(() => {})
+        .finally(() => {
+          forcedSignOut.current = false;
+          if (!wasSignedIn) return;
+          try {
+            // The tabs must not stay in the stack, one back swipe away.
+            if (router.canDismiss()) router.dismissAll();
+            router.replace("/login");
+          } catch {
+            // Navigation is not ready: the splash screen routes instead.
+          }
+        });
+    });
+  }, [clearLocalSession]);
 
   const deleteAccount = useCallback(async () => {
     try {
@@ -289,6 +359,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status,
       isAuthed: status === "authed",
       isChecking: status === "checking",
+      isOnHold: status === "onHold",
+      retrySession,
       bootstrap,
       login,
       signup,
@@ -310,6 +382,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       deleteAccount,
       refreshMe,
+      retrySession,
       updateUser,
     ],
   );

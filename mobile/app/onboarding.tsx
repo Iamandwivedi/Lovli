@@ -1,62 +1,74 @@
-// Onboarding — V3 dark glass. Research §9: ONE screen, three chip rows max
-// (where you text · language · how you text), then straight to Reply.
-// Keeping the intent survey to three questions or fewer (Moburst benchmark).
+// Quick setup: one optional screen between sign in and Reply home.
+// A name, the reply language, and what the user wants help with. Everything
+// is optional and can be changed later in Settings.
+//
+// Continue saves the name with patchSettings, the language with
+// patchOnboarding, and the chosen help topics as the goal with saveGoal.
+// Skip calls patchOnboarding with only the timezone. Either way the account
+// is marked as set up, so this screen is not shown again.
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Screen } from "@/src/components/Screen";
 import { Chip } from "@/src/components/Chip";
+import { Input } from "@/src/components/Input";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
+import { Screen, useSidePadding } from "@/src/components/Screen";
+import { SegmentedControl } from "@/src/components/SegmentedControl";
+import { TitleBar } from "@/src/components/TitleBar";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { extractErrorMessage } from "@/src/api/client";
+import { Language, getTimezone, patchOnboarding, patchSettings } from "@/src/api/endpoints";
+import { DEFAULT_LANGUAGE, LANGUAGE_OPTIONS } from "@/src/constants/languages";
 import { track } from "@/src/lib/analytics";
-import {
-  Language,
-  PlatformLabel,
-  getTimezone,
-  patchOnboarding,
-  platformLabelToValue,
-  platformValueToLabel,
-} from "@/src/api/endpoints";
-import { trackEvent } from "@/src/lib/memory-events";
-import { colors, typography } from "@/src/theme";
+import { saveGoal } from "@/src/lib/user-prefs";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
-const PLATFORMS: PlatformLabel[] = ["Instagram", "WhatsApp", "Dating platform"];
-const LANGUAGES: Language[] = ["Hinglish", "English", "Hindi + English mixed"];
-// Cold-start seed for the memory engine (weak weight, replaced by real behaviour).
-const TEXT_STYLES = ["Short and casual", "Playful", "Direct", "Thoughtful"];
+const HELP_TOPICS = [
+  "Replying to texts",
+  "Starting a chat",
+  "Reading the signals",
+  "Planning a date",
+] as const;
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { user, updateUser } = useAuth();
+  const { user, isAuthed, updateUser } = useAuth();
   const toast = useToast();
+  const side = useSidePadding("brand");
 
-  const [platform, setPlatform] = useState<PlatformLabel>(
-    platformValueToLabel(user?.preferred_platform || "instagram"),
-  );
+  const [name, setName] = useState(user?.name || "");
   const [language, setLanguage] = useState<Language>(
-    (user?.language_preference as Language) || "Hinglish",
+    (user?.language_preference as Language) || DEFAULT_LANGUAGE,
   );
-  const [textStyle, setTextStyle] = useState<string | null>(null);
+  const [topics, setTopics] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const toggleTopic = (topic: string) =>
+    setTopics((current) =>
+      current.includes(topic) ? current.filter((t) => t !== topic) : [...current, topic],
+    );
+
   const finish = async (skip: boolean) => {
+    if (saving) return;
     try {
       setSaving(true);
-      const body = skip
-        ? { timezone: getTimezone() }
-        : {
-            preferred_platform: platformLabelToValue(platform),
-            language_preference: language,
-            timezone: getTimezone(),
-          };
-      const updated = await patchOnboarding(body);
-      updateUser(updated);
-      track("onboarding_completed");
-      if (!skip && textStyle) {
-        trackEvent("onboarding_pref", { question: "texting_style", answer: textStyle });
+      if (skip) {
+        updateUser(await patchOnboarding({ timezone: getTimezone() }));
+      } else {
+        const cleanName = name.trim();
+        if (cleanName && cleanName !== user?.name) {
+          await patchSettings({ name: cleanName });
+        }
+        // Last, so the user it returns already carries the new name.
+        updateUser(
+          await patchOnboarding({ language_preference: language, timezone: getTimezone() }),
+        );
+        // In the order the chips are shown, not the order they were tapped.
+        const chosen = HELP_TOPICS.filter((t) => topics.includes(t));
+        if (chosen.length > 0) await saveGoal(chosen.join(", "));
       }
+      track("onboarding_completed");
       router.replace("/(tabs)/reply");
     } catch (err) {
       toast.error(extractErrorMessage(err, "Could not save preferences."));
@@ -66,114 +78,76 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <Screen scroll={false} testID="onboarding-page">
-      <Text style={styles.h1}>Three quick things</Text>
-      <Text style={styles.sub}>So the first reply already sounds like you.</Text>
-
-      <View style={styles.sections}>
-        <View>
-          <Text style={styles.sectionLabel}>WHERE ARE YOU TEXTING?</Text>
-          <View style={styles.chips}>
-            {PLATFORMS.map((p) => (
-              <Chip
-                key={p}
-                label={p === "Dating platform" ? "Dating app" : p}
-                selected={platform === p}
-                onPress={() => setPlatform(p)}
-                testID={`onboarding-option-${p}`}
-              />
-            ))}
-          </View>
-        </View>
-
-        <View>
-          <Text style={styles.sectionLabel}>REPLY LANGUAGE</Text>
-          <View style={styles.chips}>
-            {LANGUAGES.map((l) => (
-              <Chip
-                key={l}
-                label={l}
-                selected={language === l}
-                onPress={() => setLanguage(l)}
-                testID={`onboarding-option-${l}`}
-              />
-            ))}
-          </View>
-        </View>
-
-        <View>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>HOW DO YOU USUALLY TEXT?</Text>
-            <Text style={styles.optional}>optional</Text>
-          </View>
-          <View style={styles.chips}>
-            {TEXT_STYLES.map((s) => (
-              <Chip
-                key={s}
-                label={s}
-                selected={textStyle === s}
-                onPress={() => setTextStyle((cur) => (cur === s ? null : s))}
-                testID={`onboarding-option-${s}`}
-              />
-            ))}
-          </View>
-        </View>
-      </View>
-
-      <View style={{ flex: 1 }} />
-
-      <PrimaryButton
-        label="Continue"
-        onPress={() => finish(false)}
-        loading={saving}
-        testID="onboarding-continue-button"
+    <Screen padding="none" contentStyle={styles.content} testID="onboarding-page">
+      <TitleBar
+        // Already signed in here, so there is nothing to go back to.
+        showBack={!isAuthed && router.canGoBack()}
+        rightLink={{ label: "Skip", onPress: () => finish(true), testID: "onboarding-skip-button" }}
       />
-      <Pressable
-        onPress={() => finish(true)}
-        disabled={saving}
-        accessibilityRole="button"
-        testID="onboarding-skip-button"
-        style={({ pressed }) => [styles.skipRow, pressed && { opacity: 0.7 }]}
-      >
-        <Text style={styles.skip}>Skip for now</Text>
-      </Pressable>
+      <View style={[styles.body, { paddingHorizontal: side }]}>
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header">
+          Make it yours.
+        </Text>
+        <Text style={styles.sub}>
+          Three quick things. All optional, and you can change them later.
+        </Text>
+
+        <Input
+          label="What should I call you?"
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="words"
+          autoComplete="name"
+          textContentType="givenName"
+          returnKeyType="done"
+          maxLength={60}
+          containerStyle={styles.nameField}
+          inputTestID="onboarding-name-input"
+        />
+
+        <Text style={styles.label}>Which language do you text in?</Text>
+        <SegmentedControl
+          options={LANGUAGE_OPTIONS}
+          value={language}
+          onChange={setLanguage}
+          accessibilityLabel="Language"
+          testID="onboarding-option"
+        />
+
+        <Text style={[styles.label, styles.topicsLabel]}>What do you want help with?</Text>
+        <View style={styles.chips}>
+          {HELP_TOPICS.map((topic) => (
+            <Chip
+              key={topic}
+              label={topic}
+              selected={topics.includes(topic)}
+              onPress={() => toggleTopic(topic)}
+              testID={`onboarding-topic-${topic}`}
+            />
+          ))}
+        </View>
+
+        <View style={styles.spacer} />
+
+        <PrimaryButton
+          label="Continue"
+          onPress={() => finish(false)}
+          loading={saving}
+          testID="onboarding-continue-button"
+        />
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  h1: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 30,
-    lineHeight: 35,
-    letterSpacing: 0,
-    color: colors.text,
-    marginTop: 22,
-    paddingHorizontal: 4,
-  },
-  sub: {
-    ...typography.body.base,
-    fontSize: 14.5,
-    color: colors.textMuted,
-    marginTop: 6,
-    paddingHorizontal: 4,
-  },
-  sections: { gap: 22, marginTop: 26 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sectionLabel: {
-    fontFamily: typography.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    color: colors.textFaint,
-    marginBottom: 10,
-  },
-  optional: { ...typography.body.caption, fontSize: 12, color: colors.textFaint, marginBottom: 10 },
+  content: { flexGrow: 1, gap: 0 },
+  body: { flexGrow: 1, paddingBottom: 8 },
+  headline: { ...textStyles.displaySmall, color: colors.text, marginTop: 8 },
+  sub: { ...textStyles.bodySmall, color: colors.textSecondary, marginTop: 8 },
+  nameField: { marginTop: 28 },
+  label: { ...textStyles.fieldLabel, color: colors.text, marginTop: 24, marginBottom: 6 },
+  topicsLabel: { marginBottom: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  skipRow: { alignItems: "center", paddingVertical: 12, minHeight: 44, justifyContent: "center" },
-  skip: {
-    ...typography.body.bodyMedium,
-    fontSize: 14,
-    color: colors.textFaint,
-  },
+  spacer: { flexGrow: 1, minHeight: 24 },
 });

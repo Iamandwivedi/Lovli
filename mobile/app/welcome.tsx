@@ -1,161 +1,101 @@
-// Welcome — V3 glass hero. First thing unauthenticated users see.
-// Research §9: one line of positioning in Lovli's voice and ONE primary CTA,
-// "Try with a sample chat" — play-first beats explain-first. No carousel.
+// Welcome: the first thing a signed out user sees. The wordmark, one sample
+// exchange, the headline, and two ways in: "Get started" opens Create your
+// account, and "Log in" opens the log in screen. The example chat itself
+// lives on Reply home after sign in.
 import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AmbientGlow } from "@/src/components/AmbientGlow";
+import { ChatBubble } from "@/src/components/ChatBubble";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
-import { haptic } from "@/src/lib/haptics";
-import { colors, gradients, typography } from "@/src/theme";
+import { Screen } from "@/src/components/Screen";
+import { Wordmark } from "@/src/components/Wordmark";
+import { useFocusRing } from "@/src/components/focus";
+import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { focusProps, ringStyle } = useFocusRing();
+  const openSignup = () => router.push("/signup");
+  const openLogin = () => router.push("/login");
 
   return (
-    <LinearGradient
-      colors={gradients.hero}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={styles.root}
-      testID="welcome-screen"
-    >
-      <AmbientGlow size={400} style={styles.glow} />
-      <View
-        style={[
-          styles.content,
-          { paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, 24) },
-        ]}
+    <Screen padding="brand" scroll={false} contentStyle={styles.screen} testID="welcome-screen">
+      {/* Only this part scrolls, and only when it has to (a short phone, or a
+          large text size). The two actions below stay in view. */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.center}>
-          <Image source={require("../assets/images/icon.png")} style={styles.icon} />
-          <Text style={styles.headline}>{"Overthinking their text? I read it with you."}</Text>
-          <Text style={styles.sub}>
-            {"Paste any chat. I'll tell you what's really going on and give you three replies that sound like you, Hinglish included."}
-          </Text>
-          <View style={styles.tags}>
-            <Text style={[styles.tag, styles.tagSky]}>Instagram</Text>
-            <Text style={[styles.tag, styles.tagGreen]}>WhatsApp</Text>
-            <Text style={[styles.tag, styles.tagPink]}>Dating apps</Text>
-          </View>
+        <View style={styles.mark}>
+          <Wordmark size={38} />
         </View>
 
-        <View>
-          <PrimaryButton
-            label="Try with a sample chat"
-            onPress={() => router.push("/sample")}
-            testID="welcome-try-sample"
-          />
-          <Pressable
-            onPress={() => {
-              haptic.selection();
-              router.push("/login");
-            }}
-            accessibilityRole="button"
-            testID="welcome-get-started"
-            style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}
-          >
-            <Text style={styles.secondaryText}>I already have an account</Text>
-          </Pressable>
-          <View style={styles.privacyRow}>
-            <Ionicons name="lock-closed" size={13} color={colors.textFaint} />
-            <Text style={styles.privacy}>Your chats stay yours. Read once, never stored.</Text>
-          </View>
+        <View style={styles.gap} />
+
+        <View style={styles.chat}>
+          <ChatBubble text="You've been acting different lately." />
+          <ChatBubble variant="pick" text="Different in a good way or should I be worried? 😌" />
         </View>
+
+        <View style={styles.gap} />
+
+        <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headline} accessibilityRole="header">
+          Less overthinking.{"\n"}
+          <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.headlineAccent}>More connecting.</Text>
+        </Text>
+        <Text style={styles.lead}>Your personal dating coach.</Text>
+        <Text style={styles.sub}>Your wingman for every text, talk & situationship.</Text>
+      </ScrollView>
+
+      <PrimaryButton
+        label="Get started"
+        onPress={openSignup}
+        style={styles.cta}
+        testID="welcome-get-started"
+      />
+      <View style={styles.loginRow}>
+        <Text style={styles.loginText}>Already have an account?</Text>
+        <Pressable
+          onPress={openLogin}
+          accessibilityRole="button"
+          accessibilityLabel="Log in"
+          testID="welcome-login"
+          {...focusProps}
+          style={[styles.loginLink, ringStyle]}
+        >
+          {({ pressed }) => (
+            <Text style={[styles.loginLinkText, pressed && { color: colors.brandPressed }]}>Log in</Text>
+          )}
+        </Pressable>
       </View>
-    </LinearGradient>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  glow: {
-    position: "absolute",
-    top: -40,
-    alignSelf: "center",
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 32,
-    justifyContent: "space-between",
-  },
-  center: {
-    flex: 1,
+  screen: { gap: 0 },
+  scroll: { flex: 1 },
+  // When there is room, the two gaps share the spare height.
+  content: { flexGrow: 1 },
+  mark: { paddingTop: 8, alignItems: "flex-start" },
+  gap: { flexGrow: 1, minHeight: 28 },
+  chat: { gap: 10 },
+  headline: { ...textStyles.displayWelcome, color: colors.text },
+  headlineAccent: { color: colors.brand },
+  lead: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: 25, color: colors.text, marginTop: 14 },
+  sub: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22.5, color: colors.textSecondary, marginTop: 4 },
+  cta: { marginTop: 28 },
+  loginRow: {
+    marginTop: 6,
+    minHeight: 44,
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
+    gap: 2,
   },
-  icon: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 24 },
-    shadowOpacity: 0.85,
-    shadowRadius: 50,
-  },
-  headline: {
-    fontFamily: typography.fonts.displayBold,
-    fontSize: 34,
-    lineHeight: 39,
-    letterSpacing: 0,
-    color: colors.text,
-    textAlign: "center",
-    marginTop: 32,
-    maxWidth: 310,
-  },
-  sub: {
-    ...typography.body.base,
-    fontSize: 15,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: 16,
-    maxWidth: 290,
-  },
-  tags: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 22,
-  },
-  tag: {
-    overflow: "hidden",
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    fontFamily: typography.fonts.bodySemibold,
-    fontSize: 12,
-  },
-  tagSky: {
-    backgroundColor: "rgba(110,160,195,0.10)",
-    borderColor: "rgba(110,160,195,0.28)",
-    color: colors.sky,
-  },
-  tagGreen: {
-    backgroundColor: "rgba(134,200,157,0.10)",
-    borderColor: "rgba(134,200,157,0.26)",
-    color: colors.green,
-  },
-  tagPink: {
-    backgroundColor: "rgba(214,166,176,0.10)",
-    borderColor: "rgba(214,166,176,0.28)",
-    color: colors.pink,
-  },
-  secondary: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 6 },
-  secondaryText: { ...typography.body.bodySemibold, fontSize: 14, color: colors.lavenderText },
-  privacyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 8,
-  },
-  privacy: {
-    ...typography.body.caption,
-    fontSize: 12.5,
-    color: colors.textFaint,
-  },
+  loginText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSecondary },
+  loginLink: { minHeight: 44, paddingHorizontal: 4, justifyContent: "center", borderRadius: 8 },
+  loginLinkText: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, color: colors.brand },
 });

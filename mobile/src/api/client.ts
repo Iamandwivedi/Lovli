@@ -1,5 +1,5 @@
 // Axios client for the live Lovli backend. Token is injected via interceptor.
-import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { AxiosError, InternalAxiosRequestConfig, create } from "axios";
 import { storage } from "@/src/utils/storage";
 
 // Production API. The fallback matters: a release/EAS build without the env var
@@ -8,7 +8,7 @@ import { storage } from "@/src/utils/storage";
 const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "https://api.lovli.in";
 export const TOKEN_KEY = "lovli_access_token";
 
-export const api = axios.create({
+export const api = create({
   baseURL: `${BASE_URL}/api`,
   timeout: 60000,
 });
@@ -40,8 +40,11 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-let onUnauthorized: (() => void) | null = null;
-export const setUnauthorizedHandler = (handler: () => void) => {
+// Called when the server answers 401. `hadSession` says whether the request
+// carried a session at all: true is a forced sign out (expired or revoked
+// token, or the account is gone), false is a refused attempt to get one.
+let onUnauthorized: ((hadSession: boolean) => void) | null = null;
+export const setUnauthorizedHandler = (handler: (hadSession: boolean) => void) => {
   onUnauthorized = handler;
 };
 
@@ -51,9 +54,11 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const url = error.config?.url || "";
     if (status === 401 && !url.includes("/auth/login") && !url.includes("/auth/signup")) {
+      const sent = (error.config?.headers as Record<string, unknown> | undefined)?.Authorization;
+      const hadSession = !!inMemoryToken || !!sent;
       inMemoryToken = null;
       storage.secureRemove(TOKEN_KEY);
-      onUnauthorized?.();
+      onUnauthorized?.(hadSession);
     }
     return Promise.reject(error);
   },
