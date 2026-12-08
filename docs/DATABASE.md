@@ -31,7 +31,7 @@ Indexes: `id` (unique), `email` (unique), `google_sub` (sparse), `created_at`.
 
 | Collection | Holds | Key indexes |
 |---|---|---|
-| `user_preferences` | Goal, default vibe, dating preference, notification toggles, app lock | `user_id` (unique) |
+| `user_preferences` | Goal, default vibe, dating preference, notification toggles, app lock, and the answer to "may what you share be sent to Anthropic" (`ai_consent`, with `ai_consent_at`) | `user_id` (unique) |
 | `memory_cards` | The people the user is talking to: stage, timeline, facts | `(user_id, created_at ↓)`, `(user_id, id)` |
 | `generations` | Every AI result — replies, decode, feature tools | `(user_id, created_at ↓)`, `(user_id, feature_id, created_at ↓)` |
 | `ask_threads` | The Ask Lovli conversation | `user_id` (unique) |

@@ -471,6 +471,13 @@ class UserPreferences(BaseModel):
     notif_checkin: bool = False
     notif_details: bool = False                # discreet lock screen by default
     app_lock: bool = False                     # Face ID / biometric gate
+    # Agreement to send what the user shares to Anthropic, the model provider
+    # (App Store guideline 5.1.2(i)). None: never answered. True: agreed.
+    # False: answered "Not now", or agreed and later turned it off.
+    ai_consent: Optional[bool] = None
+    # When ai_consent last changed, by the server's clock. The client never
+    # sets this.
+    ai_consent_at: Optional[datetime] = None
     schema_version: int = 2
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
@@ -488,6 +495,8 @@ class UserPreferencesUpdate(BaseModel):
     notif_checkin: Optional[bool] = None
     notif_details: Optional[bool] = None
     app_lock: Optional[bool] = None
+    # True to agree, False to decline or withdraw. The time is set by the server.
+    ai_consent: Optional[bool] = None
 
 
 MAX_ASK_THREAD_TURNS = 200
