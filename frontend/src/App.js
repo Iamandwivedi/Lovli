@@ -1,100 +1,38 @@
-import '@/App.css';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from '@/components/ui/sonner';
-import { AuthProvider, useAuth } from '@/lib/auth';
-import ProtectedRoute from '@/components/ProtectedRoute';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 
-import Login from '@/pages/Login';
-import Signup from '@/pages/Signup';
-import AuthCallback from '@/pages/AuthCallback';
-import Onboarding from '@/pages/Onboarding';
-import AppReply from '@/pages/AppReply';
-import Pro from '@/pages/Pro';
-import Memory from '@/pages/Memory';
-import Settings from '@/pages/Settings';
-import EarlyAccess from '@/pages/EarlyAccess';
+import Landing from '@/pages/Landing';
 import Privacy from '@/pages/Privacy';
 import Terms from '@/pages/Terms';
 
-function RootRedirect() {
-  const { status } = useAuth();
-  if (status === 'checking') return null;
-  return <Navigate to={status === 'authed' ? '/app' : '/login'} replace />;
+const TITLES = {
+  '/terms': 'Lovli Terms',
+  '/privacy': 'Lovli Privacy',
+};
+
+// A new page starts at its top and names itself in the tab.
+function PageChange() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.title = TITLES[pathname.replace(/\/+$/, '').toLowerCase()] || 'Lovli';
+  }, [pathname]);
+  return null;
 }
 
-function AppRouter() {
-  return (
-    <Routes>
-      <Route path="/" element={<RootRedirect />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/signup" element={<Signup />} />
-      <Route path="/auth" element={<AuthCallback />} />
-      <Route path="/early-access" element={<EarlyAccess />} />
-      <Route path="/privacy" element={<Privacy />} />
-      <Route path="/terms" element={<Terms />} />
-
-      <Route
-        path="/onboarding"
-        element={
-          <ProtectedRoute>
-            <Onboarding />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/app"
-        element={
-          <ProtectedRoute>
-            <AppReply />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/pro"
-        element={
-          <ProtectedRoute>
-            <Pro />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/memory"
-        element={
-          <ProtectedRoute>
-            <Memory />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute>
-            <Settings />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  );
-}
-
+// The site is three pages. /terms and /privacy must stay at exactly these
+// addresses: the mobile app opens them. Every other address, including the
+// retired web app's (/login, /signup, /auth, /app and the rest), goes to "/".
 export default function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
-        <AuthProvider>
-          <AppRouter />
-          <Toaster
-            theme="dark"
-            position="top-center"
-            toastOptions={{
-              className:
-                'rounded-2xl border border-lovli-border bg-lovli-card-2 backdrop-blur-xl text-lovli-text',
-            }}
-          />
-        </AuthProvider>
-      </BrowserRouter>
-    </div>
+    <BrowserRouter>
+      <PageChange />
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
