@@ -36,7 +36,7 @@ Edit `backend/.env` for local dev:
 
 - `MONGO_URL=mongodb://localhost:27017`, `DB_NAME=lovli`
 - `JWT_SECRET=` any long random string (`openssl rand -base64 48`)
-- `ANTHROPIC_API_KEY=sk-ant-...` (real key), `LLM_PROVIDER=anthropic`
+- `ANTHROPIC_API_KEY=sk-ant-...` (real key)
 - `ENVIRONMENT=development` and `ALLOW_TEST_LOGIN=true` → enables the dev
   auto sign-in endpoint (`POST /api/auth/test-login`, seeds `tester@lovli.app`).
   The server refuses to boot if `ENVIRONMENT=production` + `ALLOW_TEST_LOGIN=true`.

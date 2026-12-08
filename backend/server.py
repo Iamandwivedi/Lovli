@@ -182,6 +182,38 @@ def _memory_engine_enabled() -> bool:
     return (os.environ.get("MEMORY_ENGINE_ENABLED") or "").strip().lower() == "true"
 
 
+AI_CONSENT_REQUIRED_CODE = "ai_consent_required"
+
+
+def _ai_consent_required() -> bool:
+    """Whether the four model routes refuse an account that has not agreed.
+
+    OFF unless AI_CONSENT_REQUIRED=true. While it is off the server only
+    records the answer (user_preferences.ai_consent) and the app is what holds
+    a request back. Turn it on once every build in use asks first: an older
+    build has no way to ask, so its users would only see an error.
+    Read per call, so the env flip needs no code change and tests can toggle it.
+    """
+    return (os.environ.get("AI_CONSENT_REQUIRED") or "").strip().lower() == "true"
+
+
+async def _require_ai_consent(user_id: str) -> None:
+    """Stop a model route before anything is read, counted or sent.
+
+    A 403 whose detail is the fixed code, so the app can show its consent
+    screen instead of a generic error. Only ai_consent == True passes: never
+    answered (None) and "Not now" or withdrawn (False) are both refused.
+    """
+    if not _ai_consent_required():
+        return
+    prefs = await db.user_preferences.find_one(
+        {"user_id": user_id}, {"_id": 0, "ai_consent": 1}
+    )
+    if prefs and prefs.get("ai_consent") is True:
+        return
+    raise HTTPException(status_code=403, detail=AI_CONSENT_REQUIRED_CODE)
+
+
 def _variant_features(replies: list[str]) -> list[dict]:
     """Tiny per-variant features for reply_generated events (never full texts)."""
     out = []
@@ -1065,6 +1097,7 @@ async def generate_replies_endpoint(
     image: Optional[UploadFile] = File(None),
     user_id: str = Depends(get_current_user_id),
 ):
+    await _require_ai_consent(user_id)
     # Accept new canonical values + map any legacy label (Hinge/Bumble/Tinder/Other)
     # to its canonical form. Reject anything that's still not valid.
     normalized_platform = _normalize_platform_value(platform)
@@ -1377,6 +1410,7 @@ async def ask_lovli_endpoint(
     History is capped server-side at ~20 turns. person_id optionally pulls that
     memory card into context.
     """
+    await _require_ai_consent(user_id)
     message = (req.message or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="Say something first.")
@@ -1544,6 +1578,7 @@ async def decode_endpoint(
     /generate-replies (image or manual_text + optional feeling, memory_card_id).
     Counts against the same daily usage limit. vibe_label is clamped server-side
     to the 3 allowed values — never numbers/percentages."""
+    await _require_ai_consent(user_id)
     if not (manual_text and manual_text.strip()) and image is None:
         raise HTTPException(
             status_code=400,
@@ -1725,6 +1760,7 @@ async def feature_endpoint(
     as /decode plus feature_id, optional text_secondary (fair_verdict: their
     side; what_should_i_do: your goal) and draft_text (glow_up_reply only).
     Shares the daily counter. Contract: /app/docs/FEATURE_API_AND_PROMPTS.md"""
+    await _require_ai_consent(user_id)
     if feature_id not in FEATURE_SUFFIXES:
         raise HTTPException(status_code=400, detail="Unknown feature.")
     if feature_id == "glow_up_reply":
@@ -2313,11 +2349,16 @@ async def update_preferences(
     req: UserPreferencesUpdate,
     user_id: str = Depends(get_current_user_id),
 ):
-    await _get_or_create_preferences(user_id)
+    current = await _get_or_create_preferences(user_id)
     update = {k: v for k, v in req.model_dump().items() if v is not None}
     if not update:
         raise HTTPException(status_code=400, detail="No fields to update")
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    # The consent time is the server's, and it marks when the answer changed:
+    # sending the same answer again (a second phone catching up) keeps the
+    # time of the first.
+    if "ai_consent" in update and update["ai_consent"] != current.get("ai_consent"):
+        update["ai_consent_at"] = update["updated_at"]
     await db.user_preferences.update_one({"user_id": user_id}, {"$set": update})
 
     # Keep the mirrored fields on the user record in step so existing endpoints

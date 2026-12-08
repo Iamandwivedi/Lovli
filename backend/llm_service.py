@@ -3,12 +3,17 @@ backend/llm_service.py
 
 Clean Lovli LLM service. Single source of truth for chat-completion calls.
 
-Provider routing (controlled by LLM_PROVIDER env, default "auto"):
-  - "auto"      : use direct Anthropic if ANTHROPIC_API_KEY is set, else Emergent
-  - "anthropic" : force direct Anthropic SDK (requires ANTHROPIC_API_KEY)
-  - "emergent"  : force Emergent universal key (requires EMERGENT_LLM_KEY)
+One provider: Anthropic, called directly with the Anthropic SDK and
+ANTHROPIC_API_KEY. There is no second provider and no fallback. What a user
+shares for a reply, an Ask Lovli turn, a decode or a tool leaves this service
+for Anthropic and for nobody else, which is what the app tells the user when
+it asks for their agreement. Do not add another recipient here without
+changing that screen first.
 
-Both paths support image-vision (base64) + text. Both return strict JSON:
+The older LLM_PROVIDER and EMERGENT_LLM_KEY settings are no longer read.
+
+Image vision (base64) and text are both supported. Replies come back as
+strict JSON:
     {"replies": [str, str, str], "tone_notes": str}
 
 The service NEVER exposes the API key. It is read from process env only.
@@ -65,9 +70,8 @@ _BETWEEN_TOOLS_MODELS = ("sonnet-5-5",)
 # while the app is still listening, with nothing stored and nothing counted.
 #
 # This is the ONE number for that. It covers the whole model step of a
-# request: the first call, an SDK retry, the stricter second call after a bad
-# JSON answer, and the Emergent fallback. They share it, they do not get one
-# each. Overridable with LLM_BUDGET_SECONDS. Keep it below the app's 60.
+# request: the first call, an SDK retry, and the stricter second call after a
+# bad JSON answer. They share it, they do not get one each. Overridable with LLM_BUDGET_SECONDS. Keep it below the app's 60.
 DEFAULT_LLM_BUDGET_SECONDS = 45.0
 
 # The Anthropic SDK retries a failed request twice by default, and by default
@@ -746,13 +750,6 @@ def _budgeted(what: str):
     return wrap
 
 
-def _resolve_provider() -> str:
-    explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
-    if explicit == "auto":
-        return "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else "emergent"
-    return explicit
-
-
 # ---- Direct Anthropic provider --------------------------------------------
 
 async def _anthropic_text(
@@ -913,85 +910,6 @@ async def _generate_anthropic(req: LovliRequest, retry: bool = False) -> dict:
     return _parse_with_validation(raw, rich=req.rich)
 
 
-# ---- Emergent provider (fallback) -----------------------------------------
-
-async def _generate_emergent(req: LovliRequest, retry: bool = False) -> dict:
-    # Optional dependency — only required if EMERGENT_LLM_KEY is configured AND
-    # the primary Anthropic path fails. On Railway (and any portable deploy)
-    # the package is not installed; we surface a clean error in that case
-    # rather than crashing on ImportError.
-    try:
-        from emergentintegrations.llm.chat import (  # local import
-            ImageContent,
-            LlmChat,
-            UserMessage,
-        )
-    except ImportError as e:
-        raise LovliLlmError(
-            "Emergent LLM fallback not available in this deployment "
-            "(emergentintegrations package not installed)."
-        ) from e
-
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
-    if not api_key:
-        raise LovliLlmError("EMERGENT_LLM_KEY not configured")
-
-    prompt_builder = build_user_prompt_v2 if req.rich else build_user_prompt
-    prompt_kwargs: dict = dict(
-        platform=req.platform,
-        vibe=req.vibe,
-        language=req.language,
-        manual_text=req.manual_text,
-        user_note=req.user_note,
-        has_image=bool(req.image_base64),
-        memory_context=req.memory_context,
-        feeling=req.feeling,
-        intent=req.intent,
-        outcome=req.outcome,
-        goal=req.goal,
-        style_context=req.style_context,
-    )
-    if req.rich:
-        # PR-NOTED: only the rich builder knows about fact proposals.
-        prompt_kwargs["suggest_facts"] = req.suggest_facts
-    user_prompt = prompt_builder(**prompt_kwargs)
-    if retry:
-        if req.rich:
-            user_prompt = (
-                "Your previous response was not valid JSON for rich mode. "
-                "Output ONLY a JSON object with the EXACT shape: "
-                '{"read":{"situation":"s","temperature":"interested|neutral|cold",'
-                '"signals":["s"],"outcome":["s"]},'
-                '"replies":[{"text":"s","label":"Safe"},{"text":"s","label":"Flirty"},'
-                '{"text":"s","label":"Bold"}],"tone_notes":"s","wingman_advice":"s"}. '
-                "No prose. No code fences.\n\n" + user_prompt
-            )
-        else:
-            user_prompt = (
-                "Your previous response was not valid JSON. "
-                'Output ONLY a JSON object: {"replies":["s","s","s"],'
-                '"tone_notes":"s"}. No prose. No code fences.\n\n' + user_prompt
-            )
-
-    chat = LlmChat(
-        api_key=api_key,
-        session_id=req.session_id + ("-retry" if retry else ""),
-        system_message=LOVLI_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
-
-    file_contents = None
-    if req.image_base64:
-        file_contents = [ImageContent(image_base64=req.image_base64)]
-
-    msg = UserMessage(text=user_prompt, file_contents=file_contents)
-    try:
-        raw = await chat.send_message(msg)
-    except Exception as e:
-        raise LovliLlmError(f"emergent call failed: {e}") from e
-
-    return _parse_with_validation(raw, rich=req.rich)
-
-
 def _parse_with_validation(raw: str, *, rich: bool = False) -> dict:
     payload = parse_lovli_json(raw)
     if rich:
@@ -1011,9 +929,7 @@ def _unusable_twice(provider: str, error: Exception) -> LovliLlmError:
     user got a bare 500 instead of the usual "try again" 503.
 
     Only the kind of error is named, never its text. A validation error can
-    quote the model's answer, which this service never logs. And a parse
-    error's text carries a character position: at position 503 it would read
-    as a temporary outage and send the request on to the fallback provider.
+    quote the model's answer, which this service never logs.
     """
     return LovliLlmError(
         f"{provider} gave an unusable JSON answer twice ({type(error).__name__})"
@@ -1022,85 +938,36 @@ def _unusable_twice(provider: str, error: Exception) -> LovliLlmError:
 
 # ----- Public API -----------------------------------------------------------
 
+async def _usable_json(ask: Callable[[bool], Awaitable[dict]]) -> dict:
+    """Ask the model, and once more with the stricter prompt if the answer is unusable.
+
+    `ask(retry)` makes one request to Anthropic and parses the answer. A first
+    answer that does not parse or has the wrong shape gets one stricter retry.
+    A second unusable answer leaves as LovliLlmError, like any other model
+    failure, so the route answers with the usual "try again" 503.
+    """
+    try:
+        return await ask(False)
+    except (LovliValidationError, json.JSONDecodeError):
+        try:
+            return await ask(True)
+        except (LovliValidationError, json.JSONDecodeError) as e:
+            raise _unusable_twice("anthropic", e) from e
+
+
 @_budgeted("replies")
 async def generate_replies(req: LovliRequest) -> dict:
-    """Generate 3 Lovli replies. Auto-retries once on JSON parse/validation failure.
+    """Generate 3 Lovli replies. Retries once when the JSON answer is unusable.
 
-    Provider routing:
-      - LLM_PROVIDER=auto      : prefer direct Anthropic if ANTHROPIC_API_KEY is set;
-                                 if Anthropic returns a transient error (overload /
-                                 5xx / rate-limit), automatically fall back to Emergent.
-      - LLM_PROVIDER=anthropic : force direct Anthropic.
-      - LLM_PROVIDER=emergent  : force Emergent.
-
-    Raises LovliLlmError on hard failure (caller should return 503).
+    The request goes to Anthropic and nowhere else. Raises LovliLlmError on
+    hard failure (caller should return 503).
     """
-    explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
-    has_anthropic_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    has_emergent_key = bool(os.environ.get("EMERGENT_LLM_KEY"))
+    return await _usable_json(lambda retry: _generate_anthropic(req, retry=retry))
 
-    if explicit == "auto":
-        primary = "anthropic" if has_anthropic_key else "emergent"
-        # Only fall back if we actually have a different second provider available
-        fallback = (
-            "emergent"
-            if primary == "anthropic" and has_emergent_key
-            else None
-        )
-    else:
-        primary = explicit
-        fallback = None
-
-    async def _try(provider: str, retry: bool) -> dict:
-        if provider == "anthropic":
-            return await _generate_anthropic(req, retry=retry)
-        if provider == "emergent":
-            return await _generate_emergent(req, retry=retry)
-        raise LovliLlmError(f"unknown provider {provider!r}")
-
-    async def _attempt(provider: str) -> dict:
-        try:
-            return await _try(provider, retry=False)
-        except (LovliValidationError, json.JSONDecodeError):
-            # bad JSON / schema — one stricter retry on same provider
-            try:
-                return await _try(provider, retry=True)
-            except (LovliValidationError, json.JSONDecodeError) as e:
-                raise _unusable_twice(provider, e) from e
-
-    try:
-        return await _attempt(primary)
-    except LovliLlmError as primary_err:
-        if fallback is None:
-            raise
-        # Only fall back on errors that look transient (overload / 5xx / rate-limit)
-        msg = str(primary_err).lower()
-        transient_markers = (
-            "overload",
-            "529",
-            "rate limit",
-            "ratelimit",
-            "rate_limit",
-            "503",
-            "502",
-            "504",
-            "timeout",
-            "timed out",
-            "connection",
-        )
-        if not any(m in msg for m in transient_markers):
-            raise
-        try:
-            return await _attempt(fallback)
-        except LovliLlmError as fb_err:
-            raise LovliLlmError(
-                f"primary({primary}) failed: {primary_err}; "
-                f"fallback({fallback}) failed: {fb_err}"
-            ) from fb_err
 
 # ---- Ask Lovli (PR-V2-4) ----------------------------------------------------
-# Free-form coach chat. Plain-text responses (no JSON schema), same provider
-# routing as generate_replies (direct Anthropic primary, Emergent fallback).
+# Free-form coach chat. Plain-text responses (no JSON schema). Like every other
+# call here, it goes to Anthropic and nowhere else.
 
 ASK_LOVLI_SYSTEM_PROMPT = """You are Lovli — a warm, witty wingman and relationship coach for Indian daters. You always speak in the first person ("I'd say...", "If I were your wingman...").
 
@@ -1159,34 +1026,6 @@ async def _ask_anthropic(prompt: str) -> str:
     return raw
 
 
-async def _ask_emergent(prompt: str, session_id: str) -> str:
-    try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage  # local import
-    except ImportError as e:
-        raise LovliLlmError(
-            "Emergent LLM fallback not available in this deployment "
-            "(emergentintegrations package not installed)."
-        ) from e
-
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
-    if not api_key:
-        raise LovliLlmError("EMERGENT_LLM_KEY not configured")
-
-    chat = LlmChat(
-        api_key=api_key,
-        session_id=session_id,
-        system_message=ASK_LOVLI_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
-    try:
-        raw = await chat.send_message(UserMessage(text=prompt))
-    except Exception as e:
-        raise LovliLlmError(f"emergent call failed: {e}") from e
-    raw = (raw or "").strip()
-    if not raw:
-        raise LovliLlmError("emergent returned empty reply")
-    return raw
-
-
 @_budgeted("ask_lovli")
 async def ask_lovli(
     message: str,
@@ -1197,43 +1036,13 @@ async def ask_lovli(
 ) -> str:
     """One coach-chat turn. Returns Lovli's plain-text reply.
 
-    Provider routing mirrors generate_replies: direct Anthropic when
-    ANTHROPIC_API_KEY is set, Emergent otherwise; transient Anthropic errors
-    fall back to Emergent when both keys exist.
+    The request goes to Anthropic and nowhere else. `session_id` is accepted
+    for the callers that still pass it and is not used: nothing here keeps a
+    session with the provider.
     """
-    explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
-    has_anthropic_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    has_emergent_key = bool(os.environ.get("EMERGENT_LLM_KEY"))
-
-    if explicit == "auto":
-        primary = "anthropic" if has_anthropic_key else "emergent"
-        fallback = "emergent" if primary == "anthropic" and has_emergent_key else None
-    else:
-        primary = explicit
-        fallback = None
-
     prompt = _build_ask_prompt(message, history, memory_context, style_context)
+    return strip_dashes(await _ask_anthropic(prompt))
 
-    async def _attempt(provider: str) -> str:
-        if provider == "anthropic":
-            return strip_dashes(await _ask_anthropic(prompt))
-        if provider == "emergent":
-            return strip_dashes(await _ask_emergent(prompt, session_id))
-        raise LovliLlmError(f"unknown provider {provider!r}")
-
-    try:
-        return await _attempt(primary)
-    except LovliLlmError as primary_err:
-        if fallback is None:
-            raise
-        msg = str(primary_err).lower()
-        transient_markers = (
-            "overload", "529", "rate limit", "ratelimit", "rate_limit",
-            "503", "502", "504", "timeout", "timed out", "connection",
-        )
-        if not any(m in msg for m in transient_markers):
-            raise
-        return await _attempt(fallback)
 
 # ---- Decode (PR-V2-5) -------------------------------------------------------
 # "The decode": qualitative situation read. 3-value scale ONLY, no numbers.
@@ -1360,80 +1169,10 @@ async def _decode_anthropic(req: DecodeRequest, retry: bool) -> dict:
     return validate_decode_payload(parse_lovli_json(raw))
 
 
-async def _decode_emergent(req: DecodeRequest, retry: bool) -> dict:
-    try:
-        from emergentintegrations.llm.chat import ImageContent, LlmChat, UserMessage
-    except ImportError as e:
-        raise LovliLlmError(
-            "Emergent LLM fallback not available in this deployment "
-            "(emergentintegrations package not installed)."
-        ) from e
-
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
-    if not api_key:
-        raise LovliLlmError("EMERGENT_LLM_KEY not configured")
-
-    chat = LlmChat(
-        api_key=api_key,
-        session_id=req.session_id + ("-retry" if retry else ""),
-        system_message=DECODE_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
-
-    file_contents = None
-    if req.image_base64:
-        file_contents = [ImageContent(image_base64=req.image_base64)]
-    try:
-        raw = await chat.send_message(
-            UserMessage(text=_build_decode_prompt(req, retry), file_contents=file_contents)
-        )
-    except Exception as e:
-        raise LovliLlmError(f"emergent call failed: {e}") from e
-    return validate_decode_payload(parse_lovli_json(str(raw)))
-
-
 @_budgeted("decode")
 async def decode_situation(req: DecodeRequest) -> dict:
-    """Decode a chat qualitatively. Same routing/retry pattern as generate_replies."""
-    explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
-    has_anthropic_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    has_emergent_key = bool(os.environ.get("EMERGENT_LLM_KEY"))
-
-    if explicit == "auto":
-        primary = "anthropic" if has_anthropic_key else "emergent"
-        fallback = "emergent" if primary == "anthropic" and has_emergent_key else None
-    else:
-        primary = explicit
-        fallback = None
-
-    async def _try(provider: str, retry: bool) -> dict:
-        if provider == "anthropic":
-            return await _decode_anthropic(req, retry)
-        if provider == "emergent":
-            return await _decode_emergent(req, retry)
-        raise LovliLlmError(f"unknown provider {provider!r}")
-
-    async def _attempt(provider: str) -> dict:
-        try:
-            return await _try(provider, retry=False)
-        except (LovliValidationError, json.JSONDecodeError):
-            try:
-                return await _try(provider, retry=True)
-            except (LovliValidationError, json.JSONDecodeError) as e:
-                raise _unusable_twice(provider, e) from e
-
-    try:
-        return await _attempt(primary)
-    except LovliLlmError as primary_err:
-        if fallback is None:
-            raise
-        msg = str(primary_err).lower()
-        transient_markers = (
-            "overload", "529", "rate limit", "ratelimit", "rate_limit",
-            "503", "502", "504", "timeout", "timed out", "connection",
-        )
-        if not any(m in msg for m in transient_markers):
-            raise
-        return await _attempt(fallback)
+    """Decode a chat qualitatively. Retries once when the JSON answer is unusable."""
+    return await _usable_json(lambda retry: _decode_anthropic(req, retry))
 
 
 # ---- Feature engine (PR4) ---------------------------------------------------
@@ -1662,77 +1401,7 @@ async def _feature_anthropic(req: FeatureRequest, retry: bool) -> dict:
     return validate_feature_payload(parse_lovli_json(raw), req.feature_id)
 
 
-async def _feature_emergent(req: FeatureRequest, retry: bool) -> dict:
-    try:
-        from emergentintegrations.llm.chat import ImageContent, LlmChat, UserMessage
-    except ImportError as e:
-        raise LovliLlmError(
-            "Emergent LLM fallback not available in this deployment "
-            "(emergentintegrations package not installed)."
-        ) from e
-
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
-    if not api_key:
-        raise LovliLlmError("EMERGENT_LLM_KEY not configured")
-
-    chat = LlmChat(
-        api_key=api_key,
-        session_id=req.session_id + ("-retry" if retry else ""),
-        system_message=FEATURE_SYSTEM_PROMPT,
-    ).with_model("anthropic", os.environ.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL))
-
-    file_contents = None
-    if req.image_base64:
-        file_contents = [ImageContent(image_base64=req.image_base64)]
-    try:
-        raw = await chat.send_message(
-            UserMessage(text=_build_feature_prompt(req, retry), file_contents=file_contents)
-        )
-    except Exception as e:
-        raise LovliLlmError(f"emergent call failed: {e}") from e
-    return validate_feature_payload(parse_lovli_json(str(raw)), req.feature_id)
-
-
 @_budgeted("feature")
 async def generate_feature(req: FeatureRequest) -> dict:
-    """Run one More-grid feature. Same routing/retry pattern as generate_replies."""
-    explicit = (os.environ.get("LLM_PROVIDER") or "auto").lower().strip()
-    has_anthropic_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    has_emergent_key = bool(os.environ.get("EMERGENT_LLM_KEY"))
-
-    if explicit == "auto":
-        primary = "anthropic" if has_anthropic_key else "emergent"
-        fallback = "emergent" if primary == "anthropic" and has_emergent_key else None
-    else:
-        primary = explicit
-        fallback = None
-
-    async def _try(provider: str, retry: bool) -> dict:
-        if provider == "anthropic":
-            return await _feature_anthropic(req, retry)
-        if provider == "emergent":
-            return await _feature_emergent(req, retry)
-        raise LovliLlmError(f"unknown provider {provider!r}")
-
-    async def _attempt(provider: str) -> dict:
-        try:
-            return await _try(provider, retry=False)
-        except (LovliValidationError, json.JSONDecodeError):
-            try:
-                return await _try(provider, retry=True)
-            except (LovliValidationError, json.JSONDecodeError) as e:
-                raise _unusable_twice(provider, e) from e
-
-    try:
-        return await _attempt(primary)
-    except LovliLlmError as primary_err:
-        if fallback is None:
-            raise
-        msg = str(primary_err).lower()
-        transient_markers = (
-            "overload", "529", "rate limit", "ratelimit", "rate_limit",
-            "503", "502", "504", "timeout", "timed out", "connection",
-        )
-        if not any(m in msg for m in transient_markers):
-            raise
-        return await _attempt(fallback)
+    """Run one More-grid feature. Retries once when the JSON answer is unusable."""
+    return await _usable_json(lambda retry: _feature_anthropic(req, retry))

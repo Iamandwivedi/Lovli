@@ -275,6 +275,19 @@ PATCH is partial — only supplied fields are written; `language_preference` and
 `preferred_platform` are mirrored onto the user record so existing endpoints stay
 consistent. Empty PATCH → `400`.
 
+**Consent to send data to Anthropic** (App Review 5.1.2(i)). `ai_consent` is
+`null` until the user answers, `true` once they agree, and `false` when they
+answer "Not now" or later turn it off. `PATCH {"ai_consent": true|false}` sets
+it. `ai_consent_at` is the server's time of the last change: the client cannot
+set it, and sending the same answer again keeps the earlier time. Both fields
+come back from `GET /api/preferences` and inside `GET /api/bootstrap`.
+
+The server records the answer and does not act on it unless
+`AI_CONSENT_REQUIRED=true`. With that on, `/generate-replies`, `/ask-lovli`,
+`/decode` and `/feature` answer `403 {"detail": "ai_consent_required"}` for an
+account whose `ai_consent` is not `true`. The check runs first, before the
+input is validated, so nothing is read, counted or sent to the model.
+
 ### GET / PUT / DELETE /api/ask-thread
 Auth: Bearer. `PUT {"turns": [{role, text}]}` replaces the thread (server caps
 it at 200 turns, keeping the most recent). The thread is also written
