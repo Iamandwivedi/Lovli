@@ -84,7 +84,6 @@ DB_NAME=lovli
 JWT_SECRET=<openssl rand -hex 32>
 ADMIN_KEY=<openssl rand -hex 32>
 ANTHROPIC_API_KEY=sk-ant-api03-xxxxx
-LLM_PROVIDER=auto
 GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=GOCSPX-xxxxx
 GOOGLE_ALLOWED_REDIRECT_URIS=https://app.lovli.in/auth,https://lovli.in/auth

@@ -396,36 +396,3 @@ class TestSdkRetries:
 
         assert _run(PUBLIC["ask_lovli"]()) == "Say yes."
         assert len(wire.requests) == 2
-
-
-class TestEmergentFallbackSharesTheBudget:
-    def test_a_slow_anthropic_does_not_start_a_second_wait_on_emergent(self, wire, monkeypatch):
-        monkeypatch.setenv("LLM_PROVIDER", "auto")
-        monkeypatch.setenv("EMERGENT_LLM_KEY", "offline-test-not-a-key")
-        monkeypatch.setenv("LLM_BUDGET_SECONDS", "0.3")
-        wire.script = [hang]
-        emergent_calls = []
-
-        async def emergent(*args, **kwargs):
-            emergent_calls.append(1)
-            await asyncio.sleep(3600)
-
-        monkeypatch.setattr(lm, "_generate_emergent", emergent)
-        error, seconds = _timed(PUBLIC["replies"])
-
-        assert seconds < 1.2
-        assert "timed out" in str(error).lower()
-        assert emergent_calls == []
-
-    def test_emergent_alone_is_bounded(self, monkeypatch):
-        monkeypatch.setenv("LLM_PROVIDER", "emergent")
-        monkeypatch.setenv("LLM_BUDGET_SECONDS", "0.3")
-
-        async def emergent(*args, **kwargs):
-            await asyncio.sleep(3600)
-
-        monkeypatch.setattr(lm, "_generate_emergent", emergent)
-        error, seconds = _timed(PUBLIC["replies"])
-
-        assert seconds < 1.2
-        assert "timed out" in str(error).lower()

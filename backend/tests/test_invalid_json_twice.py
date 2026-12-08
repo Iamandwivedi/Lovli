@@ -292,22 +292,15 @@ class TestWhatTheErrorSays:
             _run(PUBLIC["decode"]())
 
 
-class TestNoFallbackToEmergent:
-    def test_unusable_json_is_not_a_reason_to_try_the_other_provider(self, wire, monkeypatch):
-        """Emergent is tried only after errors that look temporary, judged by
-        words and numbers in the error text such as "503". A parse error's
-        own text carries a character position, which can be that number."""
-        monkeypatch.setenv("LLM_PROVIDER", "auto")
-        monkeypatch.setenv("EMERGENT_LLM_KEY", "offline-test-not-a-key")
+class TestAParseErrorAtAStatusLikePosition:
+    def test_the_error_does_not_carry_the_position(self, wire):
+        """A parse error's own text carries a character position. At position
+        503 it would read like an outage to anything that judges an error by
+        the numbers in it, so the service names only the kind of error."""
         # Fails to parse at character 503.
         wire.answers = ["{" + " " * 502 + "oops"]
         with pytest.raises(json.JSONDecodeError, match=r"char 503"):
             lm.parse_lovli_json(wire.answers[0])
-
-        async def emergent_must_not_run(*args, **kwargs):
-            raise AssertionError("fell back to Emergent on unusable JSON")
-
-        monkeypatch.setattr(lm, "_generate_emergent", emergent_must_not_run)
 
         with pytest.raises(lm.LovliLlmError) as err:
             _run(PUBLIC["replies"]())

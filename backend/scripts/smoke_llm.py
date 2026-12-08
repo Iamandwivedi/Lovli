@@ -12,7 +12,7 @@ What it does and does not touch:
 - It reads ANTHROPIC_API_KEY from the environment. It does not load a .env file.
 - It refuses to run if ANTHROPIC_BASE_URL points anywhere but api.anthropic.com,
   so the four requests cannot be redirected through another host.
-- It calls the direct functions, so there is no retry and no Emergent fallback:
+- It calls the direct functions, so there is no retry:
   four functions, four requests.
 
 This spends real money (four short requests). CLAUDE_MODEL and CLAUDE_EFFORT

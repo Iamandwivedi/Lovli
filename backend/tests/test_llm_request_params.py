@@ -250,20 +250,6 @@ class TestTruncationThroughThePublicFunctions:
             ))
         assert len(wire.requests) == 1
 
-    def test_a_cut_off_reply_does_not_fall_back_to_emergent(self, wire, monkeypatch):
-        wire.stop_reason = "max_tokens"
-        monkeypatch.setenv("LLM_PROVIDER", "auto")
-        monkeypatch.setenv("EMERGENT_LLM_KEY", "offline-test-not-a-key")
-
-        async def emergent_must_not_run(*args, **kwargs):
-            raise AssertionError("fell back to Emergent on a truncation")
-
-        monkeypatch.setattr(lm, "_generate_emergent", emergent_must_not_run)
-        with pytest.raises(lm.LovliLlmError, match="stop_reason=max_tokens"):
-            _run(lm.generate_replies(
-                lm.LovliRequest(platform="whatsapp", vibe="Playful", language="Hinglish", manual_text=CHAT)
-            ))
-
 
 class TestCallLog:
     def test_one_metadata_line_per_call_and_no_chat_text(self, wire, caplog):
