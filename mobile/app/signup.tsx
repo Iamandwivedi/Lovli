@@ -1,9 +1,18 @@
-// Sign up. Reached from the password step of the sign in screen, with the
-// email already typed there filled in. All logic is unchanged.
+// Create your account. Welcome's "Get started" opens it. So does "New here?
+// Create an account" on the password step of log in, with the email typed
+// there filled in.
+//
+// Top to bottom: the heading, "Continue with Google" with its "or use email"
+// divider (the same component and rules as log in: shown only when Google is
+// configured), Name, Email, Password, "Create account", the link to log in,
+// and the legal line. Back is Welcome.
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
+import { GoogleSignIn } from "@/src/components/GoogleSignIn";
 import { Input } from "@/src/components/Input";
+import { LegalLine } from "@/src/components/LegalLine";
+import { LinkButton } from "@/src/components/LinkButton";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen, useSidePadding } from "@/src/components/Screen";
 import { TitleBar } from "@/src/components/TitleBar";
@@ -27,9 +36,17 @@ export default function SignupScreen() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Log in takes this screen's place in the stack and the other way round,
+  // so what is behind it is Welcome.
   const goBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace("/login");
+    else router.replace("/welcome");
+  };
+
+  const openLogin = () => {
+    // The address typed here is waiting on the log in screen.
+    authDraft.set(email);
+    router.replace("/login");
   };
 
   const onSubmit = async () => {
@@ -65,6 +82,10 @@ export default function SignupScreen() {
         <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
           Create your account
         </Text>
+
+        <View style={styles.providers}>
+          <GoogleSignIn testID="signup-google-button" />
+        </View>
 
         <View style={styles.fields}>
           <Input
@@ -116,6 +137,13 @@ export default function SignupScreen() {
           style={styles.cta}
           testID="signup-submit-button"
         />
+        <View style={styles.links}>
+          <LinkButton label="Already have an account? Log in" onPress={openLogin} testID="signup-login-link" />
+        </View>
+
+        <View style={styles.spacer} />
+
+        <LegalLine testID="signup-legal" />
       </View>
     </Screen>
   );
@@ -123,8 +151,12 @@ export default function SignupScreen() {
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, gap: 0 },
-  body: { flexGrow: 1, paddingBottom: 8 },
+  body: { flexGrow: 1 },
   h1: { ...textStyles.h1, color: colors.text, marginTop: 8 },
-  fields: { marginTop: 28, gap: 16 },
+  // With Google shown, its divider is the space above the fields.
+  providers: { marginTop: 28 },
+  fields: { gap: 16 },
   cta: { marginTop: 16 },
+  links: { marginTop: 8, alignItems: "center" },
+  spacer: { flexGrow: 1, minHeight: 24 },
 });

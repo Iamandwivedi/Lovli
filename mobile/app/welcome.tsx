@@ -1,6 +1,7 @@
 // Welcome: the first thing a signed out user sees. The wordmark, one sample
-// exchange, the headline, and one primary action. Both actions open the same
-// sign in screen. The example chat itself lives on Reply home after sign in.
+// exchange, the headline, and two ways in: "Get started" opens Create your
+// account, and "Log in" opens the log in screen. The example chat itself
+// lives on Reply home after sign in.
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -14,7 +15,8 @@ import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
 export default function WelcomeScreen() {
   const router = useRouter();
   const { focusProps, ringStyle } = useFocusRing();
-  const openAuth = () => router.push("/login");
+  const openSignup = () => router.push("/signup");
+  const openLogin = () => router.push("/login");
 
   return (
     <Screen padding="brand" scroll={false} contentStyle={styles.screen} testID="welcome-screen">
@@ -48,14 +50,14 @@ export default function WelcomeScreen() {
 
       <PrimaryButton
         label="Get started"
-        onPress={openAuth}
+        onPress={openSignup}
         style={styles.cta}
         testID="welcome-get-started"
       />
       <View style={styles.loginRow}>
         <Text style={styles.loginText}>Already have an account?</Text>
         <Pressable
-          onPress={openAuth}
+          onPress={openLogin}
           accessibilityRole="button"
           accessibilityLabel="Log in"
           testID="welcome-login"

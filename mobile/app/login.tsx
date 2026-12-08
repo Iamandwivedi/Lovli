@@ -1,18 +1,23 @@
-// Sign up or log in: one screen, two steps.
+// Log in: one screen, two steps. Welcome's "Log in" opens it, and so does
+// "Already have an account? Log in" on Create your account.
 //
-// Step 1 is the drawn auth screen: "Continue with Google" (when it is
-// configured) and an email field with "Continue with email". Apple is hidden
-// until it exists (decision 13).
-// Step 2 is the password step, with the address filled in. From there a new
-// user goes to sign up and a returning one logs in or resets a password.
+// Step 1, "Welcome back": "Continue with Google" (when it is configured) and
+// an email field with "Continue with email". Apple is hidden until it exists
+// (decision 13).
+// Step 2 is the password step, with the address filled in. From there a
+// returning user logs in or resets a password, and someone new goes to
+// Create your account.
 //
 // The email travels between steps and screens through authDraft (memory
-// only), never through a route param.
+// only), never through a route param. Create your account takes this
+// screen's place in the stack and the other way round, so back from either
+// one is Welcome.
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { GoogleSignIn } from "@/src/components/GoogleSignIn";
 import { Input } from "@/src/components/Input";
+import { LegalLine } from "@/src/components/LegalLine";
 import { LinkButton } from "@/src/components/LinkButton";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen, useSidePadding } from "@/src/components/Screen";
@@ -23,8 +28,7 @@ import { extractErrorMessage } from "@/src/api/client";
 import { authDraft } from "@/src/lib/auth-draft";
 import { routeAfterAuth } from "@/src/navigation/route-after-auth";
 import { EMAIL_ERROR, isFullEmail } from "@/src/utils/validation";
-import { colors, fonts, textScaleCap, textStyles } from "@/src/theme";
-import { PRIVACY_URL, TERMS_URL } from "@/src/constants/links";
+import { colors, textScaleCap, textStyles } from "@/src/theme";
 
 
 type Step = "email" | "password";
@@ -88,8 +92,6 @@ export default function LoginScreen() {
     }
   };
 
-  const openLink = (url: string) => Linking.openURL(url).catch(() => {});
-
   const onEmailChange = (value: string) => {
     setEmail(value);
     if (emailError) setEmailError(null);
@@ -102,9 +104,8 @@ export default function LoginScreen() {
         {step === "email" ? (
           <>
             <Text maxFontSizeMultiplier={textScaleCap.heading} style={styles.h1} accessibilityRole="header">
-              {"Let's get you in."}
+              Welcome back
             </Text>
-            <Text style={styles.sub}>{"New or returning, it's the same step."}</Text>
 
             <View style={styles.providers}>
               <GoogleSignIn testID="login-google-button" />
@@ -188,7 +189,7 @@ export default function LoginScreen() {
                 label="New here? Create an account"
                 onPress={() => {
                   authDraft.set(email);
-                  router.push("/signup");
+                  router.replace("/signup");
                 }}
                 testID="login-signup-link"
               />
@@ -198,17 +199,7 @@ export default function LoginScreen() {
 
         <View style={styles.spacer} />
 
-        <Text style={styles.legal} testID="login-legal">
-          By continuing you agree to our{" "}
-          <Text style={styles.legalLink} accessibilityRole="link" onPress={() => openLink(TERMS_URL)}>
-            Terms
-          </Text>{" "}
-          and{" "}
-          <Text style={styles.legalLink} accessibilityRole="link" onPress={() => openLink(PRIVACY_URL)}>
-            Privacy Policy
-          </Text>
-          .
-        </Text>
+        <LegalLine testID="login-legal" />
       </View>
     </Screen>
   );
@@ -218,19 +209,9 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, gap: 0 },
   body: { flexGrow: 1 },
   h1: { ...textStyles.h1, color: colors.text, marginTop: 8 },
-  sub: { ...textStyles.bodySmall, color: colors.textSecondary, marginTop: 8 },
   providers: { marginTop: 28 },
   fields: { marginTop: 28, gap: 16 },
   cta: { marginTop: 16 },
   links: { marginTop: 8, alignItems: "center" },
   spacer: { flexGrow: 1, minHeight: 24 },
-  legal: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 19.5,
-    color: colors.textSecondary,
-    textAlign: "center",
-    paddingBottom: 8,
-  },
-  legalLink: { fontFamily: fonts.semibold, color: colors.brand },
 });

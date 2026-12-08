@@ -1,5 +1,5 @@
-// "Continue with Google" and the "or use email" divider under it, for the
-// sign in screen. Renders nothing until GET /auth/google/config says Google
+// "Continue with Google" and the "or use email" divider under it, for Create
+// your account and Log in. Renders nothing until GET /auth/google/config says Google
 // is enabled and the bundle carries a client ID, so a misconfigured build
 // simply shows the email form with no stray divider.
 //
